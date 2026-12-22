@@ -1,0 +1,20 @@
+# sdist contents (Phase 3). WHY explicit, not graft: benchmark/ carries
+# scratch trees and run outputs that are evidence on disk, not source;
+# a graft would ship megabytes of scratch into every sdist. Only named
+# source, tests, docs and the benchmark harness's own top-level files
+# ride along.
+include README.md SECURITY.md EVAL.md SPEC.md PLAN.md RESEARCH.md
+include pyproject.toml setup.py MANIFEST.in
+include eval_harness.py debug_runner.py state_stress.py smoke_installed.py
+include benchmark/bench.py benchmark/test_bench.py benchmark/run_frr.py
+include benchmark/test_run_frr.py benchmark/README.md
+include benchmark/PREREGISTRATION.md benchmark/preregistration.json
+include benchmark/era-specs.json
+recursive-include tests *.py
+recursive-include operator-port *.py *.md *.json
+global-exclude *.pyc
+global-exclude *.bak-*
+prune benchmark/agent-loop
+prune benchmark/agent-pilot
+prune benchmark/results-frr
+prune benchmark/results-frr-asrun-proxy-outage

@@ -1,0 +1,23 @@
+{
+  "core": "/path/to/bugcheck-proof-gates/bugcheck.py",
+  "repos": {
+    "example": {
+      "path": "/path/to/repo",
+      "test_command": ["python3", "-m", "pytest", "-q"],
+      "timeout_s": 60,
+      "budget_bytes": 4000,
+      "snapshot_cap_bytes": 134217728
+    },
+    "script-example": {
+      "path": "/path/to/script-repo",
+      "script_suites": [
+        ["python3", "test_a.py"],
+        {"argv": ["node", "tests/a.mjs"], "env": {"ROOT": "{BUGCHECK_TREE}"}}
+      ],
+      "excludes": [],
+      "default_excludes": true,
+      "timeout_s": 180,
+      "budget_bytes": 4000
+    }
+  }
+}

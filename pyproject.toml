@@ -1,0 +1,60 @@
+# BugCheck packaging (Phase 3, 2026-12-22).
+#
+# WHY py-modules, not a package directory: the core's hosts load each
+# other BY SIBLING PATH (bugcheck.py loads bugcheck_sandbox.py via
+# Path(__file__).with_name; bugcheck_faces and the Operator adapter load
+# the core via importlib from whatever directory hosts them). Flat
+# top-level modules keep every one of those sibling relationships true
+# after installation -- all five modules land in the same site-packages
+# directory -- while a package directory would silently break the
+# by-path loads that the drift tests pin.
+#
+# WHY no dependencies, stated in the metadata: BugCheck is Python stdlib
+# only, on purpose (SPEC.md). requires-python is the floor the code is
+# tested on in this repo's CI-shaped runs; nothing here reaches for a
+# newer stdlib at import time than 3.9 provides, and the test suite is
+# the judge if that ever changes.
+#
+# WHY the Operator adapter is not listed here: it lives in
+# operator-port/ (its home beside its wiring docs and its own offline
+# tests) and is folded into the wheel as the top-level module
+# `bugcheck_operator` by the custom build step in setup.py. One source
+# file, one home; the build output is generated, never a second copy
+# that could drift.
+#
+# License: MIT, picked by Samuel Alan Falk at Phase 4 (2026-12-22)
+# together with the public-push approval. See LICENSE.
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bugcheck"
+version = "1.0.0"
+description = "LLM-native bug tracker with deterministic proof gates: no bug closes on a model's say-so."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Samuel Alan Falk" }]
+keywords = ["bug-tracking", "proof-gates", "llm", "mcp", "code-review"]
+dependencies = []
+
+[project.scripts]
+bugcheck = "bugcheck:main"
+bugcheck-faces = "bugcheck_faces:main"
+bugcheck-ingest = "bugcheck_ingest:main"
+
+[tool.setuptools]
+# WHY bugcheck_state is NOT in this list (Orchestrator Phase 3 audit):
+# the sqlite WAL store was rejected for v1 (Phase 1B decision, recorded
+# in DESIGN-sqlite-state.md) and the core store is JSON + flock, full
+# stop. Shipping the module would advertise a backend that does not
+# exist; it stays in the source tree as a design artifact, guarded by
+# the drift test, and out of the wheel.
+py-modules = [
+    "bugcheck",
+    "bugcheck_faces",
+    "bugcheck_ingest",
+    "bugcheck_sandbox",
+]
