@@ -51,6 +51,11 @@ class IssueCase(unittest.TestCase):
 
 
 class TestPatch(IssueCase):
+    """WHY this class protects: maintainer patches are applied by a
+    strict applier because a lenient one could smuggle test changes
+    past the frozen-oracle rule -- every unsupported shape must refuse
+    by name, never half-apply."""
+
     def test_add_delete_and_no_newline(self):
         tree = {"a.py": "x = 1\n", "gone.py": "y = 2\n"}
         patch = ('--- /dev/null\n+++ b/tests/test_new.py\n@@ -0,0 +1 @@\n'
@@ -83,6 +88,11 @@ class TestPatch(IssueCase):
 
 
 class TestIssueLoop(IssueCase):
+    """WHY this class protects: the issue loop is where the label
+    semantics live -- an agent repro may stamp an issue's proof, but
+    only a human-filed bug can ever be ISSUE_PROVEN and nothing here
+    may mint detector PROVEN or blend the two in stats."""
+
     def test_dedup_same_tree_and_command_only_maintainer(self):
         (self.root / "test_calc.py").write_text(
             TESTS + '    def test_total(self): self.assertEqual(calc.total([]), 0)\n')

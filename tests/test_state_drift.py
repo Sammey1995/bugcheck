@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Drift guard between the core and the sqlite state module.
 
+SOURCE-TREE-ONLY (comment review R1, v1.0.1): bugcheck_state.py is the
+REJECTED v1 store design, kept as a design artifact -- it is not
+shipped in the wheel and is not a live backend. This guard exists for
+the source tree, where both modules live; it makes no claim about any
+installed tree.
+
 WHY this test exists (DESIGN-sqlite-state step 1, run in Phase 1B):
 bugcheck_state.py deliberately does not import bugcheck.py, so its
 copies of the status sets and proof contract are a second source of

@@ -35,6 +35,11 @@ def found(after, path="test_calc.py", before=TESTS, ids=IDS, runner="unittest",
 
 
 class Classification(unittest.TestCase):
+    """WHY this class protects: which baseline tests a maintainer patch
+    supersedes decides what gate 7 may still judge -- classifying too
+    widely would let a fix hide behind the maintainer's edits, and too
+    narrowly was the django-12325 false rejection (0964-0001)."""
+
     def test_changed_definition_only(self):
         got = found(TESTS.replace("calc.a(), 1", "calc.a(new=True), 1"))
         self.assertEqual([(x["id"], x["reason"]) for x in got["superseded"]],
@@ -162,6 +167,11 @@ def block(passed=(), failed=(), skipped=(), count=None, exit=0):
 
 
 class Grading(unittest.TestCase):
+    """WHY this class protects: a superseded test is graded against its
+    OWN overlay baseline, never absolutely -- grading it absolutely is
+    what falsely rejected a legitimate human fix, and dropping it
+    silently would let a real regression hide inside the patch."""
+
     def grade(self, orig, ob, og, removed=False):
         blocks = {"passed": block(passed=["a"]), "failed": block(failed=["a"]),
                   "skipped": block(skipped=["a"]), "missing": block(count=1),
@@ -208,6 +218,10 @@ class Grading(unittest.TestCase):
 
 
 class Assessment(unittest.TestCase):
+    """WHY this class protects: with no superseded tests the assessment
+    must be exactly the old gate-7 rule -- the overlay machinery may
+    only ever change the verdict for tests the maintainer touched."""
+
     def test_no_superseded_is_the_old_rule(self):
         base = block(passed=["a", "b"])
         self.assertFalse(bc._regression_assessment(

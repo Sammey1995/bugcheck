@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Tests for the OPTIONAL sqlite WAL state (bugcheck_state.py).
+"""Tests for bugcheck_state.py -- a SOURCE-TREE-ONLY design artifact.
+
+WHY the warning, up front (comment review R1, v1.0.1): bugcheck_state.py
+is the sqlite WAL store that was evaluated and REJECTED for v1 (Phase 1B
+decision, DESIGN-sqlite-state.md). The shipped core store is JSON +
+flock; this module is NOT in the wheel and NOT a live optional backend,
+and no reader should leave this file believing otherwise. It stays in
+the source tree -- with these tests -- so the rejected design's contract
+stays measured and the drift guard below stays meaningful if the
+decision is ever revisited.
 
 WHY separate from test_bugcheck.py: the core does not import this module, and
 its suite must keep measuring the store the 105/105 eval ran on. The heavy
@@ -44,6 +53,12 @@ def _racer(path, owner, ids, queue, barrier):
 
 
 class StateTest(unittest.TestCase):
+    """WHY this class protects: the rejected store design's claims
+    (WAL, fencing, frozen evidence) were the reasons it was considered
+    at all -- if the artifact is kept, its tests must keep proving
+    those claims, or the design record becomes fiction. (Source-tree
+    only; see the module header.)"""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

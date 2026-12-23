@@ -58,6 +58,8 @@ def _retry(fn, counter):
 
 
 def _phase_a(path, owner, txns, barrier, queue):
+    """Phase A worker: claim throughput. WHY: see the module docstring --
+    every transaction must win a DISTINCT bug, or claims double-book."""
     s = st.StateStore(path)  # WHY own connection: see module docstring
     barrier.wait()
     t0 = time.perf_counter()
@@ -71,6 +73,9 @@ def _phase_a(path, owner, txns, barrier, queue):
 
 
 def _phase_b(path, owner, ids, barrier, queue):
+    """Phase B worker: the same-id race. WHY: every worker attempts every
+    bug in the same order -- the worst hot-row case -- and exactly one
+    winner per bug is the only acceptable outcome."""
     s = st.StateStore(path)
     barrier.wait()
     busy = [0]
@@ -80,6 +85,9 @@ def _phase_b(path, owner, ids, barrier, queue):
 
 
 def _phase_c(path, owner, bug_id, meter_txns, cas_wins, barrier, queue):
+    """Phase C worker: lost-write check. WHY: meter increments and
+    version-checked updates on ONE shared bug must total exactly, or
+    writes were lost under contention and the counts are fiction."""
     s = st.StateStore(path)
     barrier.wait()
     busy = [0]
@@ -103,6 +111,12 @@ def _phase_c(path, owner, bug_id, meter_txns, cas_wins, barrier, queue):
 
 
 def _phase_d_child(path):
+    """Phase D victim: commit one bug, open a second transaction, die.
+
+    WHY killed mid-transaction: recovery is only proven if the
+    committed row survives and the uncommitted one vanishes -- a clean
+    shutdown would prove neither.
+    """
     s = st.StateStore(path)
     s.file_bug(_bug(1))                       # committed: must survive
     s._db.execute("BEGIN IMMEDIATE")
@@ -112,6 +126,11 @@ def _phase_d_child(path):
 
 
 def _run(ctx, target, argsets):
+    """Spawn one phase's workers behind a common barrier.
+
+    WHY the barrier: workers must start together, or the race phases
+    measure staggered starts instead of contention.
+    """
     barrier, queue = ctx.Barrier(len(argsets)), ctx.Queue()
     procs = [ctx.Process(target=target, args=(*a, barrier, queue)) for a in argsets]
     t0 = time.perf_counter()
@@ -137,6 +156,9 @@ def _run(ctx, target, argsets):
 
 
 def main():
+    """CLI entry. WHY the parameters ride into the evidence JSON: a
+    stress number without its worker/txn counts is marketing (see the
+    module docstring), so the run records what it actually did."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--txns", type=int, default=1000, help="phase A txns per worker")

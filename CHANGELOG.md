@@ -6,6 +6,46 @@ BugCheck is versioned with [Semantic Versioning](https://semver.org/).
 Numbers quoted below are the measured record in `EVAL.md` and the
 benchmark reports, with their caveats — not marketing claims.
 
+## [1.0.1] - 2026-12-22
+
+Documentation-only patch release. No behaviour changes: every change
+is a comment, a docstring, or the wording of an LLM-facing refusal
+detail, and the full verification suite re-ran green on the edited
+tree (unit 166/166, benchmark 47, Operator offline 8/8, eval 161/161
+with 0 false closes).
+
+### Fixed
+
+- Comment review R1–R8 (see `COMMENT-REVIEW-LOCAL.md` in the project
+  records): the source-tree-only sqlite design artifact
+  (`bugcheck_state.py`, rejected for v1) is now labelled as such in
+  the headers of the tests that exercise it, instead of reading as a
+  live optional backend; a decision-ID legend in the core module
+  docstring explains the provenance ids comments cite (fix-it record
+  ids, adversarial attack-case ids, decision dates); the snapshot-cap
+  comment keeps the invariant and moves the chronology here.
+- Missing WHY docstrings added for the gate-adjacent core functions
+  (`fingerprint_present`, `file_bug`, `scrub`, `dossier`,
+  `history_summary`, `stats`, `_context_for`, `_code_hash`,
+  `_secret_named`), the Operator adapter's validation and dispatch
+  helpers, the benchmark grading helpers, the eval harness's builders
+  and per-generation case builders, and one WHY line per
+  attack/regression test class in the sparsest test files.
+- Terminology residue: the core module docstring now uses the exact
+  pinned labels -- status `ISSUE_PROVEN`, proof level `issue_proven`
+  -- and the kept-for-compatibility `ceiling_bytes: None` result field
+  is documented as deliberate (there is no ceiling; old readers keep
+  working).
+- LLM-facing refusal details (Antigravity audit rule): refusal text
+  now states only the proof that is missing, never how the detection
+  worked. Five details fixed -- the source-inspection refusal no
+  longer names the exact shape caught, the vacuous-oracle refusal no
+  longer enumerates which assertion shapes count as weak, and the
+  three fix-to-test handshake details no longer name the literal or
+  parameters that were caught (a decoy would have been the next
+  move). Internal diagnostic functions keep their specific reasons
+  for in-process, human-side use.
+
 ## [1.0.0] - 2026-12-22
 
 First public release. BugCheck is an LLM-native bug tracker with

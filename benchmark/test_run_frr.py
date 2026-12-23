@@ -27,6 +27,10 @@ GONE = "tests/t.py::test_vanished"
 
 
 class Classification(unittest.TestCase):
+    """WHY this class protects: every upstream test id must be classed
+    exactly once and dropped only by name -- an id lost by shape or by
+    silence shrinks the denominator the FRR headline divides by."""
+
     def test_every_id_classed_once_with_dropped_by_name(self):
         ids = [BASE, OVER, ABS, ABS_OK, CUT, GONE, BASE]
         c = frr.classify_p2p(ids, {BASE, ABS_OK}, {OVER})
@@ -108,6 +112,10 @@ class Classification(unittest.TestCase):
 
 
 class OverlayVerdict(unittest.TestCase):
+    """WHY this class protects: overlay tests are graded relative to
+    their own baseline, so a row that was already bad before the fix
+    can never be counted as the fix's regression (0796-0001)."""
+
     def test_bad_at_overlay_baseline_cannot_false_reject(self):
         # WHY the heart of 0796: appending overlay P2P to the absolute F2P
         # green would refuse this human fix for a row drift already broke.
@@ -135,6 +143,10 @@ class OverlayVerdict(unittest.TestCase):
 
 
 class SecretFixture(unittest.TestCase):
+    """WHY this class protects: a secret-named fixture must classify a
+    row env_invalid by name -- never be silently included (leaking the
+    exclusion rule) and never silently dropped (shrinking the study)."""
+
     PATHS = ["tests/test_apps/.env"]
 
     def test_presence_alone_proves_nothing(self):
@@ -160,6 +172,10 @@ class SecretFixture(unittest.TestCase):
 
 
 class ManifestAndSummary(unittest.TestCase):
+    """WHY this class protects: the headline rate is only honest if the
+    manifest's registered set is the graded set -- duplicates, pilot
+    rows, and env_invalid rows must never enter its denominator."""
+
     def _manifest(self, obj):
         d = tempfile.mkdtemp(prefix="frr-test-")
         p = Path(d) / "m.json"; p.write_text(json.dumps(obj))
@@ -260,6 +276,11 @@ if __name__ == "__main__":
 
 
 class ReserveRule(unittest.TestCase):
+    """WHY this class protects: reserves may replace only env_invalid
+    rows, in the same repo, in registered order -- a reserve spent on a
+    false rejection would erase the very evidence the study exists to
+    measure."""
+
     SPECS = ([{"instance_id": f"p{i}", "repo": "r/a", "role": "primary"} for i in range(3)]
              + [{"instance_id": f"v{i}", "repo": "r/a", "role": "reserve"} for i in range(3)]
              + [{"instance_id": "q0", "repo": "r/b", "role": "primary"},

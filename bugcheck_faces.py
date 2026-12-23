@@ -347,6 +347,13 @@ def mcp_tools():
 
 
 def _discover_result():
+    """The MCP server/discover result for the pinned protocol revision.
+
+    WHY a builder, not a literal at the call site: discover is the
+    contract a host reads before trusting any tool here, and its shape
+    (pinned version, tools-only capability) must be testable without a
+    subprocess -- and identical for every caller.
+    """
     info = {"name": SERVER_NAME, "version": SERVER_VERSION}
     return {
         "resultType": "complete",
@@ -366,6 +373,12 @@ def _discover_result():
 
 
 def _tools_list_result():
+    """The MCP tools/list result: the eight tools, one page, with TTL.
+
+    WHY the TTL/cache fields ride here: schema bytes are session
+    overhead the host may cache, and the result is where a host learns
+    it may -- a bare tool list would invite a refetch per call.
+    """
     # WHY no nextCursor, ever: eight tools are one page; a cursor parameter
     # from a client is accepted and ignored rather than refused, because
     # refusing pagination bookkeeping would break generic hosts for nothing.
@@ -391,6 +404,12 @@ def _call_result(payload, is_error):
 
 
 def _rpc_error(req_id, code, message, data=None):
+    """One JSON-RPC error envelope.
+
+    WHY errors are built only here: a refusal is a successful verdict
+    in this protocol, while a malformed call is an error -- two shapes
+    a hand-rolled dict at a call site would eventually confuse.
+    """
     error = {"code": code, "message": message}
     if data is not None:
         error["data"] = data
@@ -398,6 +417,7 @@ def _rpc_error(req_id, code, message, data=None):
 
 
 def _rpc_result(req_id, result):
+    """One JSON-RPC result envelope; see _rpc_error for why one builder."""
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
@@ -643,6 +663,12 @@ def openai_dispatch(tools, name, arguments):
 # ---------------------------------------------------------------------------
 
 def _bytes(obj):
+    """UTF-8 byte length of obj's compact JSON -- the meter's unit.
+
+    WHY compact separators and UTF-8, everywhere: a byte count taken
+    any other way (pretty JSON, character count) would disagree with
+    the bytes a host actually receives, and the accounting is the claim.
+    """
     return len(json.dumps(obj, separators=(",", ":"),
                           ensure_ascii=False).encode("utf-8"))
 
@@ -707,6 +733,12 @@ def schema_overhead():
 # ---------------------------------------------------------------------------
 
 def main(argv=None):
+    """CLI entry for the faces: serve MCP, or print a face's schemas.
+
+    WHY printing schemas is a command at all: the measured-overhead
+    numbers in the docs are produced by running this, not by copying a
+    count out of the source.
+    """
     parser = argparse.ArgumentParser(
         description="BugCheck MCP (2026-07-28, stdio) and OpenAI faces, "
                     "generated from the Operator adapter's one tool table.")

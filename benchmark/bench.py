@@ -116,6 +116,13 @@ def _patch_paths(patch):
 
 
 def _added_lines(patch):
+    """The lines a patch ADDs, headers excluded.
+
+    WHY this exact shape: the leak check compares oracle additions
+    against the agent view, and a '+++' header counted as content (or
+    a context line counted as an addition) would flag leaks that never
+    happened -- or miss the ones that did.
+    """
     return [l[1:] for l in (patch or "").splitlines()
             if l.startswith("+") and not l.startswith("+++")]
 
@@ -335,6 +342,12 @@ def report(runs):
 
 # ------------------------------------------------------------- checkout / run
 def _run(argv, cwd, timeout=600, env=None):
+    """Run one argv in one tree; return (rc, combined output, seconds).
+
+    WHY the benchmark's only runner: every checkout, patch and test
+    run must share the same no-shell, timed, captured contract, or two
+    rows in the same study were graded by different rules.
+    """
     t = time.time()
     p = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
                        timeout=timeout, env=env)  # WHY no shell: ids are data
@@ -364,6 +377,12 @@ def checkout(repo, commit, dest):
 
 
 def apply_patch(tree, patch, label):
+    """Apply one patch to a grading tree, or raise naming the label.
+
+    WHY raise, never skip: a gold or test patch that does not apply
+    makes the instance ungradeable, and a quietly skipped patch would
+    grade the wrong tree and report it as evidence.
+    """
     f = Path(tree) / f".bench-{label}.patch"
     f.write_text(patch, encoding="utf-8")
     rc, out, _ = _run(["git", "apply", "--whitespace=nowarn", f.name], tree)
@@ -604,6 +623,13 @@ def frr_replay(oracle, work, python, p2p_cap=150, timeout=600, extra_env=None):
 
 
 def frr_summary(results):
+    """The headline FRR numbers from graded rows.
+
+    WHY the denominator is evaluable rows only, computed here and
+    nowhere else: env_invalid rows are not evidence about the gates,
+    and a second summary computation elsewhere is how a rate quietly
+    changes its denominator between the evidence file and the README.
+    """
     ev = [r for r in results if r["outcome"] in ("accepted", "false_rejection")]
     return {"n_total": len(results), "n_evaluable": len(ev),
             "env_invalid": [r["instance_id"] for r in results if r["outcome"] == "env_invalid"],

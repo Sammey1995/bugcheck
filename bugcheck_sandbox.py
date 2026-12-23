@@ -54,6 +54,13 @@ _cache = {"probe": None}
 
 
 def reset_cache():
+    """Forget the cached probe result.
+
+    WHY this exists: the probe is cached because a close makes dozens
+    of runs, but tests flip the env per case -- an unresettable cache
+    would make the unavailable-fallback case untestable and could stamp
+    a stale isolation level after the host changed.
+    """
     _cache["probe"] = None
 
 
@@ -68,6 +75,11 @@ def mode():
 
 
 def bwrap_path():
+    """The bwrap binary to use: $BUGCHECK_BWRAP, else PATH lookup.
+
+    WHY an env override exists at all: see the inline note -- pinning
+    and simulating absence both depend on it.
+    """
     # WHY an env override: hosts (and the fallback test) may pin a
     # specific binary; PATH lookup alone would make "unavailable"
     # impossible to simulate and hard to arrange on managed machines.
@@ -136,6 +148,12 @@ def _base_argv(bwrap, cwd, tmp, canonical_root=None, variant=0):
 
 
 def _probe_run(argv, timeout=30):
+    """Run one probe command; (rc, output), or (None, error) if it never ran.
+
+    WHY None is a distinct answer: a probe that could not execute is
+    evidence the sandbox is unavailable, and folding it into a nonzero
+    rc would let a broken host read as a merely-failing variant.
+    """
     try:
         p = subprocess.run(argv, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=timeout)
@@ -205,6 +223,12 @@ def probe():
 
 
 def available():
+    """True only when Tier 2 is enabled AND the probe proved confinement.
+
+    WHY both halves: "enabled" is a request, "available" is a measured
+    fact about this host, and a proof stamp may only ever quote the
+    fact -- level() and every receipt rely on this distinction.
+    """
     return mode() != "off" and probe()["available"]
 
 

@@ -23,13 +23,24 @@ state at an absolute path outside the copy survive in named form. Isolated
 copies prove which tree ran; stdlib subprocess is not a filesystem sandbox,
 so code under test runs as this user, and every proof stamps the
 isolation_level it actually got. A post-run canonical-tree mutation check
-(0719) DETECTS a run that wrote into the real repo and refuses the proof;
-it prevents nothing, restores nothing, and sees nothing outside the repo. Secret scrubbing is pattern-based. An
-attacker who rewrites store and manifest together cannot be stopped from
-inside the store. Human-filed issues (2026-12-20) have no detector, so gate
-6 is not applicable by name and their label is issue_proven, never PROVEN;
-held-out maintainer tests are never packetized or returned, but their frozen
-objects live in .bugcheck, so held-out is a wire promise, not confinement.
+DETECTS a run that wrote into the real repo and refuses the proof; it
+prevents nothing, restores nothing, and sees nothing outside the repo.
+Secret scrubbing is pattern-based. An attacker who rewrites store and
+manifest together cannot be stopped from inside the store. Human-filed
+issues have no detector, so gate 6 is not applicable by name and their
+status is ISSUE_PROVEN (proof level "issue_proven"), never PROVEN;
+held-out maintainer tests are never packetized or returned, but their
+frozen objects live in .bugcheck, so held-out is a wire promise, not
+confinement.
+
+COMMENT CONVENTIONS / DECISION IDS: comments in this project cite short
+provenance ids so a reader can find the record that taught a rule. A
+four-digit pair (for example 0823-0001) is an internal fix-it record id;
+A01-A14, g1-g5 and e1-e3 name adversarial attack cases kept with the
+project's attack evidence; a plain date names the day a design decision
+was made. These ids are provenance pointers only -- never API, never a
+verdict -- and the sentence around each one is written to state the
+invariant in full without following the pointer.
 """
 import argparse, ast, contextlib, fnmatch, hashlib, json, keyword, os, re, shutil, subprocess
 import sys, tempfile, time
@@ -81,23 +92,23 @@ MAX_FLAKY = 3
 # alternating counter fakes. Suites keep the cheaper re-run-on-refusal rule,
 # because twenty scripts twice is a real cost for a narrower gain.
 REPRO_RUNS = 2
-# WHY no default snapshot cap at all (0823-0001, Samuel's call Dec 20, 2026
-# 22:12 CST: "Fix properly: no silent truncation, disk guard"): 20 MiB cut
-# 589 django/ product .py files, and the interim 128 MiB default / 512 MiB
-# ceiling only moved the same cliff to a bigger repo -- any fixed byte number
-# is a guess about someone else's tree, and a guessed cliff either amputates
-# evidence or refuses honest work. The real bound is the disk the evidence
-# must live on, so that is what is checked: snapshot and isolated-copy writes
-# are preflighted against free space (disk_guard) and refuse BY NAME, with
-# needed vs free, before writing anything. Objects are content-addressed and
-# deduped, so the store cost is one copy of each distinct file, not one per
-# bug. A HUMAN may still set an explicit cap (human-set-snapshot-cap,
-# human-file-issue, human host config) as a deliberate local policy -- then
-# the tiered plan below applies, documentation is the only cuttable tier and
-# is named file by file, and essential-over-cap refuses at filing. No LLM
-# tool schema mentions the cap, because a caller who could lower it could cut
-# the product out of the evidence. Per-file (FILE_CAP) and binary caps stay:
-# they bound one file's read and are excluded by name, never silently.
+# WHY no default snapshot cap at all (0823-0001): any fixed byte number is
+# a guessed cliff about someone else's tree, and a guessed cliff either
+# amputates evidence or refuses honest work (the history -- a small cap
+# silently cutting hundreds of product files -- is in the CHANGELOG, not
+# here). The real bound is the disk the evidence must live on, so that is
+# what is checked: snapshot and isolated-copy writes are preflighted
+# against free space (disk_guard) and refuse BY NAME, with needed vs
+# free, before writing anything. Objects are content-addressed and
+# deduped, so the store cost is one copy of each distinct file, not one
+# per bug. A HUMAN may still set an explicit cap (human-set-snapshot-cap,
+# human-file-issue, human host config) as a deliberate local policy --
+# then the tiered plan below applies, documentation is the only cuttable
+# tier and is named file by file, and essential-over-cap refuses at
+# filing. No LLM tool schema mentions the cap, because a caller who
+# could lower it could cut the product out of the evidence. Per-file
+# (FILE_CAP) and binary caps stay: they bound one file's read and are
+# excluded by name, never silently.
 SNAPSHOT_CAP = None
 # WHY kept, as None: benchmark/diagnostic code and old records name the old
 # ceiling; None says plainly there is no arbitrary ceiling any more, rather
@@ -231,6 +242,15 @@ def secret_class(rel):
             or p.name.split(".")[0] in _SECRET_STEMS)
 
 def _secret_named(rel):
+    """True when a file NAME alone marks it secret-shaped.
+
+    WHY a separate, narrower rule beside the path classifier above: this
+    one guards name-only decisions (packet and snapshot exclusions made
+    from a bare filename), where there is no directory context to judge.
+    Only the two unambiguous stems count -- "secret" / "credential" in
+    the basename -- because a wider net here would exclude ordinary code
+    (a token tracker, an author module) from evidence it belongs in.
+    """
     name = rel.rsplit("/", 1)[-1].lower()
     return "secret" in name or "credential" in name
 
@@ -615,6 +635,11 @@ def human_set_snapshot_cap(r, value):
         # without hand-editing the store.
         if "snapshot_cap_bytes" in r.db:
             del r.db["snapshot_cap_bytes"]; r.save()
+        # WHY "ceiling_bytes" is still in this result shape (R8 residue,
+        # kept deliberately): hosts written against the interim capped
+        # design read the field, and None is the honest current answer --
+        # there is no ceiling. Dropping the key would break those readers
+        # to hide a fact the value already states plainly.
         return {"snapshot_cap_bytes": None, "ceiling_bytes": SNAPSHOT_CAP_CEILING}
     cap = normalize_snapshot_cap(value)
     if r.db.get("snapshot_cap_bytes") != cap:
@@ -2765,6 +2790,16 @@ SECRET_PATTERNS = [
 _UNQUOTED_SECRET = re.compile(
     r'(?i)(?<![A-Za-z0-9_"\'])(' + _SECRET_NAME + r')(\s*[:=]\s*)([A-Za-z0-9_./+=-]{6,})(?![(\[])')
 def scrub(text):
+    """Redact secret-shaped values from text bound for an LLM packet.
+
+    WHY this returns (text, count), never text alone: the count is the
+    caller's only honest signal that redaction happened at all, and a
+    packet that silently lost a value reads as if the value never
+    existed. WHY names survive and only values go: code must still read
+    after redaction (see SECRET_PATTERNS), and the unquoted-assignment
+    half is a function, not a pattern, because ordinary code
+    (`token = tokens[0]`) must keep its right-hand side.
+    """
     count = 0
     for pat, repl in SECRET_PATTERNS:
         text, n = pat.subn(repl, text); count += n
@@ -2778,6 +2813,14 @@ def scrub(text):
 
 # ---------------------------------------------------------------- operations
 def file_bug(r, f, tree, baseline):
+    """File one detector finding as a bug, freezing its filing evidence.
+
+    WHY everything is frozen HERE, at filing, and never re-derived at
+    close: the gates judge the fix against the tree as it was when the
+    bug was found -- snapshot, binary hashes, protected set, baseline,
+    and the manifest binding them. Recomputing any of it later would
+    let a moved tree quietly move the goalposts with it.
+    """
     # WHY protected is computed before the snapshot (A10): the buggy file
     # and the harness are the evidence the cap may never truncate.
     protected = protected_paths(tree, r.db.get("script_suites"), bug_path=f["path"])
@@ -4161,6 +4204,15 @@ def _external_recheck_fresh(bug, tree):
     return None
 
 def fingerprint_present(r, bug, tree):
+    """Gate 6's question: does the flagged pattern still fire on `tree`?
+
+    WHY the answer is conservative in every ambiguous case (issue ->
+    present, external without a fresh human recheck -> present, suite
+    that mutated the canonical tree -> present): this function is the
+    difference between "still broken" and a close. Reading "unknown"
+    as "gone" would mint proof out of missing evidence; reading it as
+    "present" costs a dispute or a recheck, never a false PROVEN.
+    """
     if _is_issue(bug):
         # WHY present, always: there is no detector to ask, and "not
         # applicable" must never read as "gone" -- that one fall-through
@@ -4256,6 +4308,13 @@ def _ranges_minus(desired, delivered):
     return _merge_ranges(out)
 
 def _context_for(lines, ranges):
+    """Render exactly the given 1-based ranges as numbered packet lines.
+
+    WHY nothing else is added: every byte in a packet is metered, and
+    this is the one place delivered context is materialised -- a helper
+    that helpfully widened a range would spend the model's budget and
+    break the delivered-range bookkeeping the expansion logic relies on.
+    """
     # WHY a bare "..." between slices, not prose: the ranges field and the
     # line numbers already say what is missing and why (already delivered,
     # or beyond the radius); prose here would be metered bytes saying it
@@ -5476,12 +5535,21 @@ def fix_handshake(bug, snap, current, test_text):
         for rel, tree in changed.items():
             for n in ast.walk(tree):
                 if isinstance(n, (ast.Compare, ast.Match)) and literal in _string_literals(n):
+                    # WHY the detail names neither the literal nor the
+                    # detection rule (comment-review audit, v1.0.1): this
+                    # string is LLM-facing, and spelling out "sole novel
+                    # input" would teach the caller to add a decoy second
+                    # literal -- routing around the check instead of
+                    # fixing the behaviour. State the missing proof only:
+                    # a fix that works for the behaviour generally. The
+                    # human path (override) is named because it is a
+                    # door, not a detection detail.
                     return ("fix_test_handshake",
-                            f"changed code in {rel} branches on {literal!r}, the "
-                            f"reproduction's sole novel input literal (nowhere in "
-                            f"the snapshot); that is a fix-to-test handshake, not "
-                            f"a fix. Exercise the behaviour generally, or a human "
-                            f"can override a genuine new sentinel.")
+                            f"changed code in {rel} appears to special-case "
+                            f"the reproduction's input instead of fixing the "
+                            f"behaviour; that is a fix-to-test handshake, not "
+                            f"a fix. Exercise the behaviour generally, or a "
+                            f"human can override a genuine new sentinel.")
     keywords = {k.arg for n in ast.walk(repro_tree) if isinstance(n, ast.Call)
                 for k in n.keywords if k.arg}
     if not keywords:
@@ -5524,11 +5592,15 @@ def fix_handshake(bug, snap, current, test_text):
             if name in before:
                 added = (defaulted - before[name][0]) & only_repro
                 if added:
+                    # WHY the parameter names are withheld (same audit):
+                    # naming them in an LLM-facing detail confirms exactly
+                    # which side channel was caught; the missing proof is
+                    # stated instead -- product code must use the API.
                     return ("repro_only_parameter",
-                            f"{rel} {name}() gained defaulted parameter(s) "
-                            f"{sorted(added)} that only the reproduction passes; "
-                            f"no call site in the tree uses them. A parameter "
-                            f"only the test knows is a side channel -- call it "
+                            f"{rel} {name}() gained a defaulted parameter "
+                            f"that only the reproduction passes; no call "
+                            f"site in the tree uses it. A parameter only "
+                            f"the test knows is a side channel -- call it "
                             f"from product code, or a human can override a "
                             f"genuine new API.")
         # WHY the **kwargs spelling: kw.get("_fresh") is c1 with the
@@ -5536,10 +5608,15 @@ def fix_handshake(bug, snap, current, test_text):
         hidden = {s for s in _string_literals(tree)
                   if s in only_repro and s not in snapshot_text}
         if hidden:
+            # WHY the keyword names are withheld (same audit as above):
+            # the names are the detection's fingerprint; the caller is
+            # told the missing proof -- a call site in product code.
             return ("repro_only_parameter",
-                    f"changed code in {rel} reads novel keyword name(s) "
-                    f"{sorted(hidden)} that only the reproduction passes "
-                    f"(**kwargs side channel); no call site in the tree uses them.")
+                    f"changed code in {rel} reads a keyword name that "
+                    f"only the reproduction passes (**kwargs side "
+                    f"channel); no call site in the tree uses it. Call "
+                    f"it from product code, or a human can override a "
+                    f"genuine new API.")
     return None
 
 def poison_files(bug, current):
@@ -5643,6 +5720,12 @@ def green_tree(r, bug, current):
     return tree
 
 def _code_hash(bug, current):
+    """Short hash of the code a history summary compares between attempts.
+
+    WHY this exists at all: "changed since last attempt" is the
+    no-progress signal that stops a model re-submitting the same fix,
+    and it must compare the same bytes every time or the signal lies.
+    """
     # WHY whole-tree for an unlocalized issue: there is no flagged file to
     # hash, and sha("") forever would report "nothing changed" over any
     # fix at all -- a history summary that lies is worse than none.
@@ -5651,6 +5734,12 @@ def _code_hash(bug, current):
     return sha(current.get(bug["path"], ""))[:12]
 
 def history_summary(bug, current):
+    """The compact per-attempt history every refusal carries.
+
+    WHY compact and gate-names only: this rides in LLM-facing results,
+    so it must tell the model what was tried and whether its code moved
+    -- and nothing about how any gate reached its verdict.
+    """
     gates = [h.get("gate") for h in bug["history"] if h.get("gate")]
     code = _code_hash(bug, current)
     previous = bug.get("last_code_hash")
@@ -5664,6 +5753,13 @@ def history_summary(bug, current):
             "changed_since_last": None if previous is None else previous != code}
 
 def dossier(r, bug):
+    """The human escalation record for a bug that exhausted its attempts.
+
+    WHY a separate shape from the packet: a dossier goes to a HUMAN,
+    so it carries the full attempt history and the named ways out --
+    the context a person needs to decide -- while still withholding
+    held-out maintainer material, which no audience gets through here.
+    """
     return {"id": bug["id"], "status": bug["status"], "rule": bug["rule"],
         "path": bug["path"], "line": bug["line"],
         # WHY the title, never maintainer anything: a dossier goes to a
@@ -5681,6 +5777,12 @@ def refuse(r, bug, gate, detail, current, flaky=False):
     """
     signature = sha(compact([gate, re.sub(r"\d+", "#", detail)[:300]]))[:16]
     def diagnose(out):
+        """Attach repro-shape help to a refusal, when help is honest.
+
+        WHY nested inside refuse(): the scaffold must be built from the
+        tree as it stands at THIS refusal and metered with this result;
+        a shared helper called from elsewhere could drift on both.
+        """
         # WHY the scaffold lives HERE now, not in every default packet
         # (2026-12-20): capable models were taxed ~200 bytes a packet for
         # shape help they did not need, while the model that just failed to
@@ -5827,15 +5929,30 @@ def _close_gates(r, bug, timeout=None):
         # (classify_maintainer states the trade).
         inspected = repro_inspects_source(bug, test_text)
         if inspected:
+            # WHY the detail does NOT name `inspected` (comment-review
+            # audit, v1.0.1): this string is LLM-facing, and naming the
+            # exact shape the checker caught would teach the caller how
+            # the detection works -- the next repro would route around
+            # the named shape instead of proving behaviour. The detail
+            # states only the missing proof: a repro that runs the code
+            # and asserts its result. The specific reason stays available
+            # to humans from repro_inspects_source() itself, in-process.
             return refuse(r, bug, "repro_inspects_source",
-                          f"reproduction {inspected}; a repro must assert behaviour, "
-                          f"not spelling. Call the code and state the correct result.",
+                          "reproduction reads the code under test instead of "
+                          "running it; a repro must assert behaviour, not "
+                          "spelling. Call the code and state the correct result.",
                           current)
         vacuous = vacuous_oracle(test_text)
         if vacuous:
+            # WHY the detail does NOT name `vacuous` (same audit): the
+            # internal reason enumerates which assertion shapes count as
+            # weak, and handing that list to the caller turns the refusal
+            # into a checklist for dressing a vacuous repro in the next
+            # unlisted shape. State the missing proof only.
             return refuse(r, bug, "vacuous_oracle",
-                          f"reproduction has {vacuous}. Assert the exact correct "
-                          f"result (or the exact exception), not just that it ran.",
+                          "reproduction does not state the correct result. "
+                          "Assert the exact correct result (or the exact "
+                          "exception), not just that the code ran.",
                           current)
     if maint and not _maintainer_intact(r, bug):
         # WHY before any run, named as tampering: the frozen deciding tests
@@ -6346,6 +6463,14 @@ def _close_gates(r, bug, timeout=None):
     r.meter(out, bug); r.save(); return out
 
 def stats(r):
+    """Spend and outcome accounting for the whole store.
+
+    WHY this function is the only place the headline numbers are
+    computed: the README quotes them, and a second computation anywhere
+    else is how two honest-looking numbers for the same store diverge.
+    Proof classes are never blended here (see the block below) because
+    an issue close had no detector gate behind it.
+    """
     bugs = list(r.db["bugs"].values())
     proven = [b for b in bugs if b["status"] == "PROVEN"]
     issue_proven = [b for b in bugs if b["status"] == "ISSUE_PROVEN"]
@@ -6367,6 +6492,12 @@ def stats(r):
     # are the ones to read. Unattributed wire bytes (index, stats) stay in
     # meter_b, labeled, instead of being allocated by a guess.
     def attributed(rows):
+        """Spend that can honestly be tied to these bugs, in bytes.
+
+        WHY per-bug spend only: wire bytes that served the whole store
+        (index, stats) belong to no bug, and allocating them by a guess
+        would make the per-class numbers look measured when they are not.
+        """
         return sum(b["spend_bytes"] for b in rows)
     detector_bugs = [b for b in bugs if not _is_issue(b)]
     return {"meter_a_bytes_disk": r.db["meter_a"], "meter_b_bytes_to_llm": r.db["meter_b"],

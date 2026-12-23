@@ -53,6 +53,11 @@ def sarif_result(uri="app.py", line=6, rule="python.correctness.drops-last",
     return out
 
 class Ingest(unittest.TestCase):
+    """WHY this class protects: an external detector's bug may only
+    close on a fresh human recheck of the same tool over the same
+    bytes -- these tests pin that no ingest shape (suppressed, stale,
+    or self-reported) becomes a shortcut around gate 6."""
+
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
         self.repo = self.d / "repo"; self.repo.mkdir()

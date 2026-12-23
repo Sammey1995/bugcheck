@@ -90,6 +90,12 @@ class IngestError(ValueError):
     pipeline, and "malformed_report" is matchable where prose is not.
     """
     def __init__(self, code, why):
+        """Carry the machine-matchable code beside the human message.
+
+        WHY both: a pipeline scripts on the code; a maintainer reads
+        the prose. Either alone would force one audience to parse the
+        other's format.
+        """
         super().__init__(why)
         self.code = code
 
@@ -515,6 +521,13 @@ def recheck(r, bug, report_path):
 
 # --------------------------------------------------------------------- CLI
 def main(argv=None):
+    """CLI entry: the human-only ingest and recheck doors.
+
+    WHY these commands live on their own CLI, not in the tool table:
+    ingestion is a human attesting "I ran this detector" -- putting it
+    where an LLM caller could reach it would let a model file its own
+    oracle.
+    """
     p = argparse.ArgumentParser(
         prog="bugcheck_ingest",
         description="Human-only Ruff/SARIF ingestion. BugCheck never runs "

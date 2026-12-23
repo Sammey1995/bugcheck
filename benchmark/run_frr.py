@@ -845,6 +845,13 @@ def load_manifest(path):
         # Primaries keep file order (all are attempted; order is cosmetic),
         # reserves are put back into registered hash order per repo.
         def hash_key(i):
+            """The pre-registered selection order key for one reserve.
+
+            WHY a hash of seed+id, never file order or a judgement call:
+            the reserve rule was registered before any results existed,
+            and an order a human could re-arrange after seeing outcomes
+            would un-register it.
+            """
             return hashlib.sha256(f"{raw['seed']}:{i['instance_id']}".encode()).hexdigest()
         prim = [i for i in instances if i.get("role", "primary") != "reserve"]
         res = sorted((i for i in instances if i.get("role") == "reserve"),
@@ -868,6 +875,11 @@ def load_manifest(path):
 
 
 def _resolve(base, p):
+    """Resolve a manifest path against the manifest's directory.
+
+    WHY against the manifest, not the cwd: the same study must grade
+    the same trees no matter where the runner was invoked from.
+    """
     p = Path(p).expanduser()
     return p if p.is_absolute() else (Path(base) / p)
 
@@ -929,6 +941,11 @@ def _run(argv, cwd=None, timeout=600, env=None):
 
 
 def _git(tree, *args):
+    """One git command against one grading tree; (rc, output).
+
+    WHY -C and argv form: the tree is data from a manifest, and a
+    shell or a cwd-dependent git would let a path act as a command.
+    """
     p = subprocess.run(["git", "-C", str(tree), *args], capture_output=True, text=True)
     return p.returncode, (p.stdout + p.stderr).strip()
 
@@ -1558,6 +1575,14 @@ class EnvInvalid(Exception):
 
 # ----------------------------------------------------------------- instance
 def _suite_counts(block):
+    """Project a suite result block to the counts an evidence row keeps.
+
+    WHY a projection, not the raw block: evidence rows must be
+    comparable across runners and eras, and the raw block carries
+    runner-shaped extras that would make two identical outcomes read
+    as different rows. Counts only -- never test names the row's
+    audience has not earned (held-out rows rely on this).
+    """
     if not block:
         return None
     return {"exit": block.get("exit"), "count": block.get("count"),
@@ -1909,6 +1934,13 @@ def _diagnose_maintainer(res, f2p_runner_ids, kind, overlay_base, overlay_fixed,
 
 
 def _finish(res, outcome, env_class, why, t_start):
+    """Stamp one instance row with its final outcome and wall time.
+
+    WHY a single exit door: every row -- accepted, rejected, or
+    env_invalid -- must carry the same closing fields, because a row
+    missing its outcome is indistinguishable from a lost row in the
+    summary, and lost rows are how denominators quietly shrink.
+    """
     res["outcome"] = outcome
     if env_class:
         res["env_invalid_class"] = env_class
@@ -1959,6 +1991,12 @@ def next_reserve(specs, rows_by_id):
 
 # ----------------------------------------------------------------------- CLI
 def main(argv=None):
+    """CLI entry: run (or summarise) the pre-registered FRR study.
+
+    WHY the manifest is the default input, not a bug list: the study's
+    honesty comes from grading exactly the instances registered before
+    results existed; a handier input would invite a quieter selection.
+    """
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--manifest", default=str(HERE / "preregistration.json"))
     p.add_argument("--scratch", default=str(HERE / "scratch-frr"))

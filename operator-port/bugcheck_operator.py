@@ -120,6 +120,13 @@ def load_core(explicit=None):
 
 
 def _schema(props, required):
+    """One tool schema, built from the shared repo property.
+
+    WHY one builder (see also the inline note): the repo-name wording is
+    the security boundary in schema form -- it teaches the caller that
+    repos are named, never pathed -- so it must be identical in all
+    eight tools, which only a single builder guarantees.
+    """
     # WHY one builder: eight hand-copied schemas drift in their repo-name
     # wording, and the wording is where an LLM learns it cannot send paths.
     base = {"repo": {"type": "string", "description":
@@ -209,6 +216,12 @@ class BugCheckTools:
 
     @classmethod
     def from_config(cls, path=None):
+        """Build the tool set from the human's config file (or env name).
+
+        WHY config is the ONLY way repos enter: a repo a caller could
+        name into existence would carry a caller-chosen path and test
+        command -- the two things this adapter exists to keep human-only.
+        """
         path = path or os.environ.get("BUGCHECK_OPERATOR_CONFIG")
         if not path:
             return cls(repos={})  # WHY empty, not error: unconfigured is a
@@ -217,6 +230,15 @@ class BugCheckTools:
         return cls(repos=data.get("repos", {}), core_path=data.get("core"))
 
     def _validate(self, name, cfg):
+        """Validate one human-configured repo; return its stored form.
+
+        WHY this is a security surface, not plumbing: everything a
+        caller can ever reach flows from what passes here -- the path,
+        the argv (never a shell string), the runner, the caps. A shape
+        accepted here silently becomes executable configuration later,
+        so every check fails at startup, by repo name, before any tool
+        exists to call.
+        """
         # WHY fail at startup, loudly: a bad test command discovered at
         # close time reads as a bug's refusal instead of a config error.
         if not isinstance(cfg, dict) or not cfg.get("path"):
@@ -413,6 +435,12 @@ class BugCheckTools:
         return self._ok(tool, out)
 
     def _ok(self, tool, result):
+        """Wrap a core result in the Operator envelope.
+
+        WHY the core hash rides in every envelope: a verdict is only as
+        trustworthy as the exact gate code that produced it, and the
+        panel must be able to name that code without trusting the adapter.
+        """
         # WHY the envelope: see module docstring -- verdicts are not errors,
         # and core identity rides along so a proven close names the exact
         # gate code that proved it.
@@ -442,6 +470,13 @@ def register(panel_module, tools=None):
     original = panel_module._dispatch
 
     def _dispatch(panel, name, args):
+        """Route only BugCheck-prefixed names to BugCheck.
+
+        WHY everything else falls through untouched: the adapter is a
+        guest in the panel's dispatch; swallowing or re-shaping another
+        tool's call (or its errors) would make the adapter a silent
+        change to tools it does not own.
+        """
         if isinstance(name, str) and name.startswith(PREFIX):
             return tools.dispatch(name, args)
         return original(panel, name, args)
