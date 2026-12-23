@@ -143,6 +143,17 @@ def _repo_rel(r, uri, base=None):
         if split.netloc not in ("", "localhost"):
             return None, "unsupported_uri"   # file://otherhost/ is not this repo
         uri = split.path
+        if os.name == "nt" and re.match(r"^/[A-Za-z]:/", uri):
+            # WHY strip the leading slash, Windows only: a file URI
+            # spells a drive path file:///C:/..., and urlsplit leaves
+            # that slash in the path. Path("/C:/...") on Windows is
+            # rooted but DRIVELESS, so the candidate below silently
+            # lost its drive, missed the tree, and a real finding was
+            # rejected not_in_text_tree (measured on JAXPC, v1.0.2 run:
+            # a SARIF uriBaseId resolved through Path.as_uri()). This
+            # is the same strip urllib.request.url2pathname performs.
+            # POSIX keeps the slash: there /C:/... is a literal path.
+            uri = uri[1:]
     elif split.scheme and len(split.scheme) > 1:
         # WHY one letter passes: C:\... is a Windows drive, judged below by
         # containment like any absolute path, not a scheme to fetch.

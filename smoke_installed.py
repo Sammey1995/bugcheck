@@ -85,9 +85,21 @@ def main():
             raise SystemExit(f"NOT INSTALLED: {name} resolved to source tree: {origin}")
         provenance[name] = origin
 
-    cli = Path(sys.executable).with_name("bugcheck")
-    if not cli.exists():
-        raise SystemExit(f"console script missing beside interpreter: {cli}")
+    # WHY two names (1038-0001): setuptools installs the console
+    # script as "bugcheck" on POSIX but "bugcheck.exe" on Windows.
+    # Probing only the POSIX name made the smoke exit immediately on
+    # Windows even though the wheel had installed cleanly, so an
+    # installed tree there could never be proven by this script.
+    cli = None
+    for name in ("bugcheck", "bugcheck.exe"):
+        candidate = Path(sys.executable).with_name(name)
+        if candidate.exists():
+            cli = candidate
+            break
+    if cli is None:
+        raise SystemExit(
+            "console script missing beside interpreter: "
+            f"{Path(sys.executable).with_name('bugcheck')}")
 
     repo = work / "demo-repo"
     repo.mkdir(exist_ok=True)

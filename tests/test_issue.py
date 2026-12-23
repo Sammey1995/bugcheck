@@ -147,7 +147,14 @@ class TestIssueLoop(IssueCase):
             "import unittest, pkg\nclass T(unittest.TestCase):\n"
             "    def test_g(self): self.assertEqual(pkg.greet(), 'hello')\n")
         r = bc.Repo(root)
-        env = {"PYTHONPATH": "{BUGCHECK_TREE}/src:{BUGCHECK_TREE}"}
+        # WHY os.pathsep, not a literal ":": PYTHONPATH entries are
+        # joined by ";" on Windows, so the POSIX spelling made one
+        # bogus entry there, `import pkg` failed, and the close stayed
+        # OPEN (measured on JAXPC, v1.0.2 run). The product expands
+        # {BUGCHECK_TREE}; the separator is the test's own literal.
+        import os as _os
+        env = {"PYTHONPATH": _os.pathsep.join(
+            ["{BUGCHECK_TREE}/src", "{BUGCHECK_TREE}"])}
         out = bc.file_issue(r, "total wrong", "", test_command=CMD, test_env=env,
                             maintainer_tests={
             "command": [sys.executable, "-m", "unittest", "-v", "tests.test_pkg"],

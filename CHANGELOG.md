@@ -6,6 +6,47 @@ BugCheck is versioned with [Semantic Versioning](https://semver.org/).
 Numbers quoted below are the measured record in `EVAL.md` and the
 benchmark reports, with their caveats — not marketing claims.
 
+## [1.0.2] - 2026-12-22
+
+Windows fixes found by running the v1.0.1 test set on a real Windows
+machine (JAXPC, Windows 11 Home build 26300, Python 3.11.9), plus one
+further Windows bug the re-run exposed. v1's stated support is
+POSIX-only and that claim does not change — but the code no longer
+crashes on first scan under Windows, SARIF ingest resolves Windows
+file URIs correctly, and the installed smoke can now prove an
+installed tree there. All fixes re-verified on Windows after the fix
+(full set green except one pre-existing, separately filed
+test-portability error in the sqlite state tests) and on Linux
+(unit 167/167 including the new regression test, eval 161/161 with
+0 false closes).
+
+### Fixed
+
+- `_fsync_file` opened its fd `O_RDONLY` before calling `os.fsync`.
+  POSIX accepts that; Windows `FlushFileBuffers` requires a
+  write-access handle, so every call raised `OSError: [Errno 9]` and
+  the first `scan` on Windows crashed, because `_store_object` fsyncs
+  every snapshot object. The fd is now opened `O_RDWR` on Windows
+  (`os.name == "nt"`); the POSIX path is unchanged. A regression test
+  pins the access-mode contract per platform.
+- SARIF ingest dropped findings on Windows: a `file:///C:/...`
+  uriBaseId (the shape `Path.as_uri()` produces) kept its leading
+  slash, `Path("/C:/...")` is rooted but driveless on Windows, and the
+  finding was rejected `not_in_text_tree`. `_repo_rel` now strips the
+  slash on Windows, as `urllib.request.url2pathname` does; POSIX is
+  unchanged.
+- `smoke_installed.py` looked for the console script under its POSIX
+  name (`bugcheck`) only; Windows installs `bugcheck.exe`, so the
+  smoke exited immediately even after a clean wheel install. It now
+  probes both names.
+- Test-suite portability on Windows (assertions only, no product
+  change): the fsync-count test expects the directory fsync only on
+  POSIX, where `_fsync_dir` is not a documented no-op; the src-layout
+  test builds PYTHONPATH with `os.pathsep` instead of a literal `:`;
+  the binary-classification test gates its mode-bit assertions to
+  POSIX (Windows has no exec bit — the underlying classification gap
+  is filed and open, not papered over).
+
 ## [1.0.1] - 2026-12-22
 
 Documentation-only patch release. No behaviour changes: every change

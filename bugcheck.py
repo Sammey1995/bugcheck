@@ -755,10 +755,19 @@ def _fsync_file(path):
     power loss can still leave the renamed file empty or stale, because
     atomicity of the NAME is not durability of the BYTES. The store is
     the proof record; a proof that evaporates in a crash is a claim.
-    fsync on a fresh read fd is enough: it flushes that file's dirty
+    fsync on a fresh fd is enough: it flushes that file's dirty
     pages however they were written.
+
+    WHY O_RDWR on Windows (1037-0001): POSIX fsync accepts a read-only
+    fd, but Windows FlushFileBuffers requires a handle opened with
+    write access -- an O_RDONLY fd raises OSError Errno 9 on every
+    call, which crashed the first scan on Windows because
+    _store_object fsyncs every snapshot object. O_RDWR changes no
+    bytes; it only asks for the access mode Windows demands before it
+    will flush. POSIX keeps O_RDONLY: asking for write access there
+    buys nothing and would fail on a genuinely read-only file.
     """
-    fd = os.open(path, os.O_RDONLY)
+    fd = os.open(path, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:

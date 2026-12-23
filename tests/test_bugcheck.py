@@ -98,8 +98,53 @@ class Pieces(unittest.TestCase):
             return real_fsync(fd)
         with _mock.patch.object(_os, "fsync", counting):
             r.save()
-        self.assertGreaterEqual(len(calls), 2)  # tmp file + store directory
+        # WHY the count differs by platform: _fsync_dir is a documented
+        # no-op off POSIX (opening a directory as an fd is not portable,
+        # and the v1 store claim is POSIX local filesystems), so Windows
+        # proves the tmp-file fsync only. Asserting 2 there would demand
+        # a guarantee the design explicitly does not make (measured on
+        # JAXPC, v1.0.2 run: exactly 1 call, the file).
+        self.assertGreaterEqual(len(calls), 2 if _os.name == "posix" else 1)
         self.assertEqual(r.db, bc.Repo(d).db)   # and the store loads back
+    def test_fsync_file_uses_writable_fd_on_windows(self):
+        # WHY (1037-0001 regression): Windows FlushFileBuffers refuses a
+        # read-only handle (Errno 9), and _fsync_file originally opened
+        # O_RDONLY unconditionally, crashing the first scan on Windows.
+        # Neither host can reproduce the other platform's failure --
+        # POSIX fsync accepts a read-only fd, and a REAL Windows fsync
+        # of the POSIX branch's read-only fd fails no matter what
+        # os.name is patched to (measured on JAXPC, v1.0.2 run: the
+        # first version of this test errored in its POSIX half on
+        # exactly that). So the contract halves patch os.fsync to a
+        # recorder and pin only the OPEN FLAGS per platform, and one
+        # unpatched call at the end proves the host's real path.
+        import os as _os
+        from unittest import mock as _mock
+        d = Path(tempfile.mkdtemp())
+        target = d / "obj.bin"
+        target.write_bytes(b"payload")
+        opened = []
+        real_open = _os.open
+        def spying_open(path, flags, *a, **kw):
+            opened.append(flags)
+            return real_open(path, flags, *a, **kw)
+        # WHY an access-mode mask: O_RDONLY is 0 on POSIX, so a plain &
+        # test against it is always false; the mask is the only honest
+        # way to ask which mode the fd was opened with. WHY getattr with
+        # a literal fallback: os.O_ACCMODE exists on POSIX builds but
+        # NOT in Windows Python (measured on JAXPC, v1.0.2 run); the
+        # access-mode bits are the low two on both (O_RDONLY 0,
+        # O_WRONLY 1, O_RDWR 2), so 0b11 is the mask.
+        accmode = getattr(_os, "O_ACCMODE", 0b11)
+        for fake_name, want in (("nt", _os.O_RDWR), ("posix", _os.O_RDONLY)):
+            opened.clear()
+            with _mock.patch.object(bc.os, "name", fake_name), \
+                    _mock.patch.object(_os, "open", spying_open), \
+                    _mock.patch.object(_os, "fsync", lambda fd: None):
+                bc._fsync_file(target)
+            self.assertTrue(opened and opened[0] & accmode == want,
+                            f"{fake_name} branch opened the wrong mode")
+        bc._fsync_file(target)  # host's real open + real fsync must not raise
     def test_lock_contention_refuses(self):
         # WHY: single-writer is a promise; a second writer must get a clear
         # busy refusal, not interleaved writes.
@@ -420,11 +465,22 @@ class BinaryPieces(unittest.TestCase):
         reasons = {e["path"]: e["reason"] for e in tree.excluded_files}
         self.assertEqual({"assets/b.bin": "binary_total_cap", ".env": "secret_class",
                           "assets/link.bin": "symlink_not_followed"}, reasons)
-        self.assertTrue(tree.binaries["assets/a.bin"]["executable"])
+        # WHY the mode-bit assertions are POSIX-only: Windows has no
+        # exec bit -- Python synthesizes a file's mode there from the
+        # readonly attribute alone, so chmod(0o755) records nothing and
+        # "executable" can never be observed True (measured on JAXPC,
+        # v1.0.2 run). The classification and exclusion assertions above
+        # are platform-free and still run; only the mode-bit claims are
+        # gated. Whether Windows executability should be classified by
+        # extension instead is a product decision, filed separately --
+        # not invented inside a test.
+        if bc.os.name == "posix":
+            self.assertTrue(tree.binaries["assets/a.bin"]["executable"])
         d = bc.materialize(tree)
         try:
-            self.assertEqual(0o755, (d / "assets/a.bin").stat().st_mode & 0o777)
-            self.assertEqual(0o644, (d / "assets/c.bin").stat().st_mode & 0o777)
+            if bc.os.name == "posix":
+                self.assertEqual(0o755, (d / "assets/a.bin").stat().st_mode & 0o777)
+                self.assertEqual(0o644, (d / "assets/c.bin").stat().st_mode & 0o777)
             self.assertEqual(b"\x00A" * 300, (d / "assets/a.bin").read_bytes())
             self.assertFalse((d / ".env").exists())
         finally:

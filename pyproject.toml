@@ -31,7 +31,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bugcheck"
-version = "1.0.1"
+version = "1.0.2"
 description = "LLM-native bug tracker with deterministic proof gates: no bug closes on a model's say-so."
 readme = "README.md"
 requires-python = ">=3.9"
