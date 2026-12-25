@@ -245,7 +245,19 @@ class StateTest(unittest.TestCase):
     def test_multiprocess_same_id_race(self):
         ids = self.s.file_bugs([bug(i) for i in range(60)])
         self.s.close()  # WHY: racers must contend with each other, not us
-        ctx = multiprocessing.get_context("fork")
+        # WHY portable context selection (fix-it 1035-0001): "fork" does
+        # not exist on Windows, so naming it unconditionally made this
+        # test ERROR there before a single racer started (measured on
+        # JAXPC, Dec 22, 2026). The proof does not depend on fork: it
+        # needs REAL parallel processes contending on the same store
+        # file, and spawn gives exactly that -- _racer is module-level
+        # and its args (path, owner, ids, queue, barrier) are picklable,
+        # so the same-ID race is exercised identically. Fork stays
+        # preferred where it exists because it is the cheaper start and
+        # the semantics this test was written against.
+        ctx = multiprocessing.get_context(
+            "fork" if "fork" in multiprocessing.get_all_start_methods()
+            else None)
         queue, barrier = ctx.Queue(), ctx.Barrier(6)
         procs = [ctx.Process(target=_racer,
                              args=(str(self.path), f"w{n}", ids, queue, barrier))

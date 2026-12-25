@@ -172,9 +172,10 @@ class Filing(unittest.TestCase):
         self.assertEqual("snapshot_truncated_product", event["event"])
         self.assertIn("big.py", event["detail"]["would_cut_sample"])
         # No half-refresh: the old manifest still binds the old evidence.
-        self.assertEqual(bug["manifest"], bc._bug_manifest(
-            bug["snapshot"], bug["protected"], bug["binary_snapshot"],
-            tree_hashes=bug["tree_hashes"]))
+        # (1080-0001: recomputed via _stored_manifest, the one canonical
+        # form -- the record now also carries a classifier stamp, which
+        # the failed refresh must not have moved either.)
+        self.assertEqual(bug["manifest"], bc._stored_manifest(bug))
 
     def test_legacy_product_truncation_refuses_uncounted_at_close(self):
         # Evidence as the old 20 MiB sorted fill left it: tree_hashes know

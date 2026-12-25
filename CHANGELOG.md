@@ -6,6 +6,85 @@ BugCheck is versioned with [Semantic Versioning](https://semver.org/).
 Numbers quoted below are the measured record in `EVAL.md` and the
 benchmark reports, with their caveats — not marketing claims.
 
+## [1.0.4] - 2026-12-25
+
+A proof-integrity fix: a close could be "proven" by a change in
+BugCheck's own file-classification rules between filing and closing,
+with no real code change at all. Found when bug 0047-0001 (The
+Operator) was re-run after the v1.0.3 fix: it had been filed under
+v1.0.2, whose classification hard-excluded `operator/credentials.py`
+from the snapshot, and v1.0.3 admits that file — so at close, the
+only "change" the gates saw was that file appearing, and the
+snapshot-side red was just `panel.py`'s import dying on the missing
+module. A human caught it and rejected the proof; this release makes
+that manufactured proof impossible. Re-running 0047-0001 under
+v1.0.4 refuses by name (below), uncounted, and the bug stays open —
+its filing snapshot lacks the file and no pre-fix tree of its
+Dec 17, 2026 fix survives, so no honest proof exists for it.
+Verified: unit 176/176 (including 5 new ClassificationDrift tests),
+eval 161/161 with 0 false closes, and a genuine red/green close
+still proves, naming only the real change.
+
+### Fixed
+
+- Every filing now stamps the classification it was filed under
+  (`_classifier_stamp`: tool version, caps in force, and a
+  digest + count of the excluded set), and the stamp is bound into
+  the store manifest. At close, `_classification_drift` computes
+  the paths that appeared or vanished purely because the
+  classification changed. Gate 4 filters drift paths out of the
+  change set — they never count as the fix's change — and if drift
+  is the only apparent change, the close refuses
+  `snapshot_classification_drift` instead of proving. The red gates
+  refuse by the same name, ahead of the verdict, when a red's
+  `ModuleNotFoundError` resolves to a path that was excluded at
+  filing time: a red caused by a file missing from the snapshot
+  copy is not a genuine red.
+
+## [1.0.3] - 2026-12-25
+
+Three defects found by pointing BugCheck at a real repo (The
+Operator) whose top-level package is named `operator` — the same
+name as a Python stdlib module. Together they meant BugCheck could
+not run repros against that repo at all, and one of its proof gates
+could pass on a test that never executed. Verified: unit 171/171
+(including 3 new regression tests), eval 161/161 with 0 false
+closes; suite baselines in snapshot copies now match the in-tree
+count (1,094 = 1,094; v1.0.2 copies collected only 480).
+
+### Fixed
+
+- Repro runs died during interpreter startup against repos whose
+  top-level package shadows a stdlib module: `run_argv` put the
+  tree root on `PYTHONPATH`, so CPython's site init imported the
+  repo's `operator` package instead of the stdlib one and died
+  (`ImportError: cannot import name 'eq' from 'operator'`).
+  `PYTHONPATH` now carries only a BugCheck-owned sitecustomize
+  shim, in the per-run temp dir, which inserts the run's cwd into
+  `sys.path` after interpreter startup — stdlib names are pinned
+  before the tree root becomes visible. (A human-supplied
+  `extra_env` `PYTHONPATH` still replaces it wholesale, as
+  documented.)
+- That startup crash was then misclassified as a failure of the
+  code under test: `_sut_exception` read the traceback's stdlib
+  frames as SUT-raised, so gate 2 (red) passed spuriously without
+  the repro ever running. `_sut_exception` now returns False when
+  every traceback frame is in the interpreter's own library
+  (stdlib dir, or `<frozen>` / `<string>` bootstrap frames). An
+  interpreter or startup crash can never score as a real failure
+  again; a genuinely failing repro still scores `real_failure`.
+- Tree loading hard-excluded exact-stem source files such as
+  `operator/credentials.py` as `secret_class`, even though the
+  file is source code that other modules import (`panel.py`
+  imports it) — so tests died at import inside snapshot copies
+  and suite baselines shrank. Tree loading now content-decides
+  exact-stem SOURCE files via the new `_stem_source_exception`:
+  the source file loads as text, binary content is still
+  excluded, and key containers (`credentials.json`, `.conf`,
+  `.env`) stay hard-excluded. `secret_class()` itself is
+  unchanged — fingerprints stay metadata-only and packets still
+  refuse those paths.
+
 ## [1.0.2] - 2026-12-22
 
 Windows fixes found by running the v1.0.1 test set on a real Windows

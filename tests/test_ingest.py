@@ -123,6 +123,39 @@ class Ingest(unittest.TestCase):
         self.assertEqual("<module>", next(b for b in bugs if b["path"] == "web.js")["symbol"])
         self.assertNotIn("REPORT SNIPPET", json.dumps(bugs))
 
+    def test_windows_file_uri_base_refused_by_name_on_posix(self):
+        # WHY this test exists (fix-it 1035-0001, leg d): on Windows,
+        # Path.as_uri() spells the repo base file:///C:/... and ingest
+        # must strip the leading slash before the drive letter or the
+        # resolved candidate loses its drive and a real finding is
+        # rejected (the JAXPC failure: expected 2 filed, got 1). That
+        # strip is gated on os.name == "nt" in _repo_rel, so it cannot
+        # be exercised from Linux -- the Windows suite run is its
+        # proof. What CAN be pinned here is the POSIX half of the
+        # contract for the exact same report shape: the Windows-spelled
+        # base is constructed verbatim, and ingest must refuse the
+        # finding BY NAME (path_escape: /C:/... is not inside this
+        # repo on POSIX) -- never crash, never silently file it
+        # against a wrong path, and never drop the OTHER finding in
+        # the same report.
+        win_base = "file:///C:/" + str(self.repo).lstrip("/") + "/"
+        by_index = sarif_result()
+        by_index["locations"][0]["physicalLocation"]["artifactLocation"] = {"index": 0}
+        rep = sarif([
+            by_index,
+            sarif_result(uri="web.js", line=1, rule="js.eqeqeq"),
+        ], bases={"SRCROOT": {"uri": win_base}},
+            artifacts=[{"location": {"uri": "app.py", "uriBaseId": "SRCROOT"}}])
+        (self.repo / "web.js").write_text("function f() { return 1; }\n")
+        out = bi.ingest(self.r, self.report(rep))
+        if bc.os.name == "posix":
+            self.assertEqual(1, len(out["filed"]))  # the base-less web.js one
+            self.assertEqual(["path_escape"],
+                             [x["reason"] for x in out["rejected"]])
+        # On Windows the same report must file BOTH findings; that
+        # assertion lives in test_sarif_bases_index_rules_suppressed_
+        # and_kinds' shape and is proven by the Windows run, not here.
+
     def test_escapes_secrets_and_ghosts_refused_by_name(self):
         (self.repo / ".env").write_text("X=1\n")
         (self.d / "outside.py").write_text("x = 1\n")

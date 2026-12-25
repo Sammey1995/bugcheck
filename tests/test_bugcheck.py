@@ -442,6 +442,32 @@ class BinaryPieces(unittest.TestCase):
                     "js/crusher/pkg/tokencrunch_crusher_bg.wasm", "keyboard.py",
                     "environment.py", "assets/engine.bin"):
             self.assertFalse(bc.secret_class(rel), rel)
+
+    def test_stem_source_exception_tree_level(self):
+        # 1079-0001: secret_class() itself is unchanged (above), but tree
+        # LOADING content-decides an exact-stem SOURCE file -- the module
+        # that handles credentials is code, the values live in containers
+        # that wear no source suffix and stay hard. Binary content never
+        # gets the exception, and a secret dir component keeps it hard.
+        self.assertTrue(bc._stem_source_exception("operator/credentials.py"))
+        self.assertTrue(bc._stem_source_exception("secrets.py"))
+        self.assertFalse(bc._stem_source_exception("credentials.json"))
+        self.assertFalse(bc._stem_source_exception("credentials.conf"))
+        self.assertFalse(bc._stem_source_exception(".ssh/credentials.py"))
+        self.assertFalse(bc._stem_source_exception("app.py"))
+        root = Path(tempfile.mkdtemp(prefix="bugcheck-stem-"))
+        (root / "operator").mkdir()
+        (root / "operator" / "credentials.py").write_text('"""Parser."""\nX = 1\n')
+        (root / "credentials.conf").write_text("Pass='x'\n")
+        (root / "credentials.json").write_text('{"password": "x"}\n')
+        (root / "secrets.py").write_bytes(b"\x00\x01binary\xff")
+        (root / "app.py").write_text("x = 1\n")
+        tree = bc.Repo(root).tree()
+        self.assertIn("operator/credentials.py", tree)
+        reasons = {e["path"]: e["reason"] for e in tree.excluded_files}
+        self.assertEqual({"credentials.conf": "secret_class",
+                          "credentials.json": "secret_class",
+                          "secrets.py": "secret_class"}, reasons)
     def test_tree_classification_caps_symlink_executable(self):
         root = Path(tempfile.mkdtemp(prefix="bugcheck-binary-"))
         (root / "app.py").write_text(eval_harness.APP)
@@ -586,6 +612,26 @@ class Gen2Pieces(unittest.TestCase):
         res = {"exit": 1, "stderr": own, "output": own}
         self.assertEqual("not_a_test_failure", bc.classify_repro(res, "plain"))
 
+    def test_startup_crash_is_not_sut_exception(self):
+        # 1079-0001: an interpreter that dies during site init (a repo
+        # package shadowing the stdlib module site itself imports) leaves
+        # a traceback whose frames are ALL in the bootstrap/stdlib. The
+        # repro never loaded, so the crash is not red evidence -- v1.0.2
+        # scored exactly this shape real_failure via the last stdlib
+        # frame. Frame paths are built from this interpreter's own stdlib
+        # dir so the test means the same thing on any machine.
+        import sysconfig
+        std = sysconfig.get_paths()["stdlib"].replace("\\", "/")
+        startup = ('Traceback (most recent call last):\n'
+                   '  File "<frozen site>", line 630, in main\n'
+                   f'  File "{std}/traceback.py", line 3, in <module>\n'
+                   f'  File "{std}/collections/__init__.py", line 36, in <module>\n'
+                   'ImportError: cannot import name \'eq\' from \'operator\' '
+                   '(/copy/operator/__init__.py)\n')
+        self.assertFalse(bc._sut_exception(startup))
+        res = {"exit": 1, "stderr": startup, "output": startup}
+        self.assertEqual("not_a_test_failure", bc.classify_repro(res, "plain"))
+
     def test_run_environment_isolation(self):
         import os
         script = ("import os, json, tempfile\n"
@@ -607,6 +653,30 @@ class Gen2Pieces(unittest.TestCase):
             self.assertNotIn("evil", run["env"]["PYTHONPATH"])
             self.assertFalse([k for k in run["env"] if k.startswith("GIT_")])
             self.assertNotIn("PYTHONSTARTUP", run["env"])
+
+    def test_repro_executes_in_stdlib_shadowing_tree(self):
+        # 1079-0001: a tree whose root holds a package named like a stdlib
+        # module (The Operator's operator/) used to kill every Python gate
+        # run during interpreter startup, because the copy root sat on
+        # PYTHONPATH while site init was still importing stdlib modules.
+        # The path shim inserts the root only after startup, so the repro
+        # actually executes: a passing repro scores pass (never a spurious
+        # red), and a genuinely failing one still scores real_failure.
+        tree = {"operator/__init__.py": '"""Shadows stdlib by name."""\nX = 1\n',
+                "app.py": ("import operator as _op\n\n"
+                           "def add(a, b):\n    return _op.add(a, b)\n"),
+                "_bugcheck_repro.py": ("import app\n"
+                                       "assert app.add(2, 3) == 5\n"
+                                       "print('EXECUTED')\n")}
+        run = bc.run_in_tree(tree, [sys.executable, "_bugcheck_repro.py"])
+        self.assertEqual(0, run["exit"])
+        self.assertIn("EXECUTED", run["stdout"])
+        self.assertEqual("pass", bc.classify_repro(run, "plain"))
+        tree["_bugcheck_repro.py"] = "import app\nassert app.add(2, 3) == 6\n"
+        res, verdict, flaky = bc.run_repro(
+            tree, [sys.executable, "_bugcheck_repro.py"], None, 30, "plain")
+        self.assertEqual("real_failure", verdict)
+        self.assertFalse(flaky)
 
     def test_unittest_skipped_count_and_protected_helpers(self):
         text = ("greetworks ... skipped 'off'\n\n"

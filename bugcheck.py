@@ -43,7 +43,7 @@ verdict -- and the sentence around each one is written to state the
 invariant in full without following the pointer.
 """
 import argparse, ast, contextlib, fnmatch, hashlib, json, keyword, os, re, shutil, subprocess
-import sys, tempfile, time
+import sys, sysconfig, tempfile, time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -154,6 +154,12 @@ MAINTAINER_TESTS_CAP = 4 * 1024 * 1024
 REPRO_SCAFFOLD_CAP = 400
 REPRO_SIGNATURE_CAP = 160
 DEFAULT_TIMEOUT = 15
+# WHY a version constant in the module, not only pyproject (1080-0001):
+# a filing stamps the classification identity that produced its snapshot
+# (_classifier_stamp), and the shipped module is one file -- pyproject is
+# not there at runtime to ask. Bump both together. The stamp is a label
+# for humans; the operative drift guard at close is per-path.
+BUGCHECK_VERSION = "1.0.4"
 EXCLUDE_DIRS = {".git", ".bugcheck", "__pycache__", ".venv", "venv", "node_modules"}
 CONFIG_NAMES = {"pyproject.toml", "pytest.ini", "setup.cfg", "tox.ini"}
 # WHY these detector defaults and no more: frozen fixtures and vendored code
@@ -211,8 +217,15 @@ _SECRET_STEMS = {"secret", "secrets", "credential", "credentials",
 # WHY a source-suffix exception only for secret-NAMED text: test_secrets.py
 # and credential_scrubber.py are code a suite imports, and excluding them
 # would break exactly the repos that handle secrets carefully. The exception
-# never applies to binary content (a binary secrets_helper.py is excluded),
-# and never to the hard classes above (secrets.py itself is a hard stem).
+# never applies to binary content (a binary secrets_helper.py is excluded).
+# For the exact hard stems below (secrets.py itself), secret_class() still
+# reports the hard class everywhere it guards bytes directly (fingerprints
+# read metadata only, packets and recorded tests refuse the path); tree
+# LOADING alone content-decides an exact-stem SOURCE file, via
+# _stem_source_exception -- 1079-0001: operator/credentials.py is the
+# module that HANDLES credentials (the values live in credentials.conf,
+# which stays hard), and hard-excluding it made every panel-importing
+# test un-runnable in an isolated copy.
 _SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".mjs", ".cjs", ".ts", ".tsx",
                     ".rs", ".go", ".java", ".c", ".h", ".cpp", ".hpp", ".rb",
                     ".php", ".sh", ".md", ".rst"}
@@ -253,6 +266,43 @@ def _secret_named(rel):
     """
     name = rel.rsplit("/", 1)[-1].lower()
     return "secret" in name or "credential" in name
+
+def _hard_secret_besides_stem(rel):
+    """True when any hard-secret trigger OTHER than the exact-stem clause
+    fires: a secret dir component, an env spelling, a key/container suffix,
+    a credential dotfile name, or an id_* key name. Split out of
+    secret_class()'s clauses so tree loading can ask "is the stem the ONLY
+    reason?" without weakening secret_class() itself, which keeps
+    reporting the full hard class to every other caller."""
+    parts = [x.lower() for x in rel.split("/")]
+    name = parts[-1]
+    p = Path(name)
+    return (any(x in _SECRET_DIRS for x in parts[:-1])
+            or name == ".env" or name.startswith((".env.", ".env_"))
+            or name.endswith(".env")
+            or name in _SECRET_NAMES
+            or bool(set(p.suffixes) & _SECRET_SUFFIXES)
+            or name.startswith(("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519")))
+
+def _stem_source_exception(rel):
+    """True when a file's ONLY hard-secret trigger is an exact secret stem
+    (secret/secrets/credential/credentials/private_key) AND it wears a
+    source suffix -- credentials.py, the shape at issue in 1079-0001.
+
+    WHY tree loading, and only tree loading, defers to content for these:
+    an exact-stem source file is conventionally the module that HANDLES
+    the secret (a parser, a loader), while the values live in the
+    containers that stay hard above (.env, .pem/.key, credentials.json,
+    credentials.conf -- none wears a source suffix). Content then decides,
+    exactly as for secret-NAMED files: text enters the tree (packets for
+    the path itself still refuse via secret_class, and scrubbing still
+    applies to anything packetized), binary is excluded secret_class.
+    """
+    name = rel.rsplit("/", 1)[-1]
+    p = Path(name)
+    return (p.name.split(".")[0] in _SECRET_STEMS
+            and p.suffix.lower() in _SOURCE_SUFFIXES
+            and not _hard_secret_besides_stem(rel))
 
 def normalize_binary_caps(file_cap=None, total_cap=None, current=None):
     """Configured binary caps, validated against the hard ceilings.
@@ -881,6 +931,10 @@ class Repo:
           binary path would smuggle a secret, and dereferencing a link in
           evidence also proves a tree the repo does not contain;
         - hard secret classes (secret_class) are never read at all;
+        - exact-stem SOURCE files (credentials.py) are the one deferral:
+          their only hard trigger is the stem, so content decides like
+          secret-named files -- text source enters, binary is excluded
+          secret_class (1079-0001; _stem_source_exception);
         - a file over BOTH the text cap and the binary per-file cap is
           oversized_file, unread -- caps must bound our own reading too;
         - content decides the rest, never the suffix: UTF-8 with no NUL is
@@ -946,7 +1000,7 @@ class Repo:
                 except OSError:
                     continue
                 _rel = _p.relative_to(self.root).as_posix()
-                if secret_class(_rel):
+                if secret_class(_rel) and not _stem_source_exception(_rel):
                     continue
                 if _size > max(FILE_CAP, caps["file_bytes"]):
                     continue
@@ -980,7 +1034,7 @@ class Repo:
             except OSError:
                 exclude(rel, "unreadable", 0); continue
             size = st.st_size
-            if secret_class(rel):
+            if secret_class(rel) and not _stem_source_exception(rel):
                 exclude(rel, "secret_class", size); continue
             if size > max(FILE_CAP, caps["file_bytes"]):
                 exclude(rel, "oversized_file", size); continue
@@ -1008,7 +1062,7 @@ class Repo:
                 else:
                     out[rel] = text
                 continue
-            if _secret_named(rel):
+            if _secret_named(rel) or _stem_source_exception(rel):
                 exclude(rel, "secret_class", size)
             elif size > caps["file_bytes"]:
                 exclude(rel, "binary_too_large", size)
@@ -1637,6 +1691,29 @@ STATUSES = ("OPEN", "ESCALATED", "DISPUTED", "ALREADY_FIXED_UNPROVEN",
 PROOF_STATUSES = ("PROVEN", "CLOSED_LOWER_PROOF",
                   "ISSUE_PROVEN", "ISSUE_CLOSED_LOWER_PROOF")
 
+# WHY a sitecustomize shim instead of PYTHONPATH=<copy root> (1079-0001):
+# PYTHONPATH entries sit on sys.path while the interpreter is still
+# starting -- site initialization itself imports stdlib modules
+# (collections imports operator), so a repo whose root holds a package
+# named like a stdlib module (The Operator's operator/) kills every
+# Python gate run before the test file ever loads. sitecustomize is
+# imported by site only after those bootstrap imports resolve, so
+# inserting the tree root there gives the run the same sys.path
+# precedence PYTHONPATH had, with the stdlib names already pinned in
+# sys.modules -- the same discipline The Operator's own entry points
+# use. The shim is BugCheck's own file, written into the per-run temp
+# dir below, never repo content; a side effect in the right direction
+# is that a repo's own sitecustomize.py (a gate-3 poison name) no
+# longer auto-executes in gate runs. The shim keys on os.getcwd()
+# because run_argv's cwd is always the isolated copy root (its one
+# caller is run_in_tree), so no path needs to be baked into the file.
+_PATH_SHIM = (
+    "import os, sys\n"
+    "_root = os.getcwd()\n"
+    "if _root not in sys.path:\n"
+    "    sys.path.insert(1 if sys.path else 0, _root)\n"
+)
+
 def run_argv(argv, cwd, timeout=DEFAULT_TIMEOUT, extra_env=None, mask_root=None):
     """Run argv, no shell, with a timeout and an allow-listed environment.
 
@@ -1669,15 +1746,21 @@ def run_argv(argv, cwd, timeout=DEFAULT_TIMEOUT, extra_env=None, mask_root=None)
     # per run makes the counter read 1 forever. State at a hardcoded
     # absolute path still survives -- that is the no-sandbox limit below,
     # stated, not claimed away. PYTHONNOUSERSITE kills the scratch-proven
-    # user-site .pth (e3); PYTHONPATH is the copy ONLY (an inherited path
-    # could shadow stdlib for every gate; a human script suite that really
-    # needs a dependency path sets it in its own env, which wins below, and
-    # a venv interpreter carries its own). Repro runs have no extra_env, so
-    # model-written code can influence none of this.
+    # user-site .pth (e3); PYTHONPATH carries only BugCheck's path shim
+    # (an inherited path could shadow stdlib for every gate, and the copy
+    # root itself on PYTHONPATH kills interpreter startup in repos with
+    # a stdlib-named top-level package -- 1079-0001, _PATH_SHIM above;
+    # a human script suite that really needs a dependency path sets
+    # PYTHONPATH in its own env, which wins below wholesale, shim and
+    # all, and a venv interpreter carries its own). Repro runs have no
+    # extra_env, so model-written code can influence none of this.
     tmp = tempfile.mkdtemp(prefix="bugcheck-tmp-")
+    shim = Path(tmp) / "bugcheck-path-shim"
+    shim.mkdir()
+    (shim / "sitecustomize.py").write_text(_PATH_SHIM, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k.upper() in ENV_ALLOW}
     env.update(PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1",
-               PYTHONPATH=str(cwd), TMPDIR=tmp, TEMP=tmp, TMP=tmp)
+               PYTHONPATH=str(shim), TMPDIR=tmp, TEMP=tmp, TMP=tmp)
     env.update({k: v for k, v in (extra_env or {}).items()
                 if not k.upper().startswith("GIT_") and k.upper() != "PYTHONSTARTUP"})
     # WHY wrap here, at the one choke point every gate run passes through:
@@ -2624,6 +2707,16 @@ def classify_pytest_repro(result):
 
 _TRACE_FRAME = re.compile(r'File "([^"]+)", line \d+')
 
+_STDLIB_ROOT = os.path.normpath(sysconfig.get_path("stdlib"))
+
+def _library_frame(path):
+    """True when a traceback frame lives in the interpreter's own
+    library: under the stdlib directory, or a <frozen ...>/<string>
+    pseudo-path from the bootstrap itself."""
+    if path.startswith("<"):
+        return True
+    return os.path.normpath(path).startswith(_STDLIB_ROOT + os.sep)
+
 def _sut_exception(text):
     """True when a traceback's exception was raised inside the code under
     test, not in the reproduction itself.
@@ -2649,6 +2742,17 @@ def _sut_exception(text):
         return False
     frames = _TRACE_FRAME.findall(text)
     if not frames:
+        return False
+    # WHY an all-library traceback is never the SUT (1079-0001): when the
+    # interpreter itself dies during startup -- site init importing a
+    # stdlib module that resolves to a repo package shadowing it -- every
+    # frame sits in the bootstrap or the stdlib and the repro file was
+    # never loaded. v1.0.2 read the last (stdlib) frame as "raised inside
+    # the code under test" and scored gate 2 red for a test that never
+    # ran. A genuine SUT exception always passes through at least one
+    # frame outside the library (the repro's call site, the tree's code),
+    # so requiring one costs no real red its evidence.
+    if all(_library_frame(f) for f in frames):
         return False
     last = frames[-1].replace("\\", "/").rsplit("/", 1)[-1]
     if "bugcheck_repro" in last or last in ("<string>", "<stdin>"):
@@ -2847,6 +2951,10 @@ def file_bug(r, f, tree, baseline):
         binary_snapshot=r.snapshot_binaries(tree),
         excluded_files=list(getattr(tree, "excluded_files", [])),
         binary_caps=r.binary_caps(),
+        # WHY the classifier stamp rides with the caps (1080-0001): the
+        # record must say which classification produced this evidence,
+        # or a later close cannot tell a fixer's change from the tool's.
+        classifier=_classifier_stamp(r, tree),
         protected=protected, baseline=baseline, exceptions=[],
         # WHY every filing hash, not only snapshotted ones (0786): the cap
         # truncates non-priority files, and __init__.py/.pth/stdlib-shadow
@@ -2861,7 +2969,8 @@ def file_bug(r, f, tree, baseline):
     # or filing and gate 3 will eventually disagree about what was bound.
     bug["manifest"] = _bug_manifest(snap, bug["protected"],
                                     bug["binary_snapshot"],
-                                    tree_hashes=bug["tree_hashes"])
+                                    tree_hashes=bug["tree_hashes"],
+                                    classifier=bug["classifier"])
     r.db["next_id"] += 1
     r.db["bugs"][bug["id"]] = bug
     return bug
@@ -3132,7 +3241,34 @@ def _existed(bug):
         return set(bug["tree_hashes"])
     return set(bug["snapshot"])
 
-def _bug_manifest(snap, protected, binary_snapshot, issue=None, tree_hashes=None):
+def _classifier_stamp(r, tree):
+    """The tree classification a filing's evidence was produced under.
+
+    WHY stamped into the record and bound by the manifest (1080-0001):
+    a close loads the CURRENT tree under the classification in force at
+    close time, and when classification itself moved between filing and
+    close (a BugCheck upgrade admitting a formerly excluded source
+    file, a cap change), the snapshot/current diff contains files no
+    fixer touched -- 0047-0001 closed ISSUE_PROVEN on exactly that.
+    The stamp names the filing classification (tool version, the caps
+    in force, a digest of the excluded set) so the drift has a name in
+    the record. The operative guard is per-path (_classification_drift
+    and _red_drift_path, computed from the filing excluded_files every
+    record already carries, so stores filed before this stamp are
+    guarded too); the stamp is the label that says which tool produced
+    the evidence, and the manifest binding that keeps it unedited.
+    """
+    excluded = sorted((e.get("path"), e.get("reason"))
+                      for e in getattr(tree, "excluded_files", [])
+                      if isinstance(e, dict))
+    return {"tool_version": BUGCHECK_VERSION,
+            "excluded_digest": sha(compact(excluded)),
+            "excluded_count": len(excluded),
+            "binary_caps": r.binary_caps(),
+            "snapshot_cap": r.snapshot_cap()}
+
+def _bug_manifest(snap, protected, binary_snapshot, issue=None, tree_hashes=None,
+                  classifier=None):
     """Store manifest; issue bugs bind their frozen issue record too.
 
     WHY the issue record is in it: emptying `protected` in store.json was
@@ -3153,7 +3289,30 @@ def _bug_manifest(snap, protected, binary_snapshot, issue=None, tree_hashes=None
         # WHY labeled, not a bare dict: a fourth element that could be
         # mistaken for an issue record is an ambiguity nobody needs.
         parts.append({"tree_hashes": tree_hashes})
+    if classifier is not None:
+        # WHY labeled and presence-keyed, like tree_hashes (1080-0001):
+        # a record filed with a classifier stamp is bound with it; a
+        # legacy record without one keeps the exact forms its filing
+        # produced. Accepting the unbound form beside a present stamp
+        # would let an editor strip the stamp and launder the drift.
+        parts.append({"classifier": classifier})
     return sha(compact(parts))
+
+def _stored_manifest(bug):
+    """The manifest this record was filed under, recomputed for gate 3.
+
+    WHY one place: filing, gate 3 and _maintainer_intact must agree
+    byte for byte on the bound form, or an honest store reads as
+    tampered. The form is keyed on presence throughout (0786's rule):
+    the issue record for issues, tree_hashes for detector bugs that
+    carry them, the classifier stamp for records filed since
+    1080-0001 -- each part present exactly when the record carries it.
+    """
+    issue = bug["issue"] if _is_issue(bug) else None
+    return _bug_manifest(bug["snapshot"], bug["protected"],
+                         bug.get("binary_snapshot", {}), issue,
+                         tree_hashes=None if issue else bug.get("tree_hashes"),
+                         classifier=bug.get("classifier"))
 
 def _safe_rel(rel, what="path"):
     """One repo-relative posix path, or ValueError naming the refusal.
@@ -3541,10 +3700,15 @@ def file_issue(r, title, body="", path=None, maintainer_tests=None,
            "snapshot_truncation": snapshot_truncation(tree, snap, r.snapshot_cap()),
            "binary_snapshot": r.snapshot_binaries(tree),
            "excluded_files": list(tree.excluded_files),
+           # WHY the classifier stamp (1080-0001): see file_bug -- the
+           # record names the classification its snapshot was taken
+           # under, bound by the manifest below.
+           "classifier": _classifier_stamp(r, tree),
            "binary_caps": r.binary_caps(), "protected": protected,
            "baseline": baseline, "exceptions": [], "test": None,
            "proof": None, "flaky": False}
-    bug["manifest"] = _bug_manifest(snap, protected, bug["binary_snapshot"], issue)
+    bug["manifest"] = _bug_manifest(snap, protected, bug["binary_snapshot"], issue,
+                                    classifier=bug["classifier"])
     r.db["next_id"] += 1
     r.db["bugs"][bug["id"]] = bug
     r.save()
@@ -3689,6 +3853,108 @@ def _issue_changes(bug, snap, current):
             out.append({**entry, "kind": "changed"})
     return out
 
+# --- classification drift (1080-0001) --------------------------------------
+# WHY this section exists: a close loads the current tree under the
+# classification in force NOW, while the snapshot was frozen under the
+# classification in force at filing. When BugCheck's own classification
+# moves between the two -- v1.0.3 admitting the exact-stem source files
+# v1.0.2 hard-excluded is the proven instance -- a file can appear in
+# (or vanish from) the current side of the diff without any fixer
+# touching it, and its absence from the snapshot copy can manufacture
+# the red. 0047-0001 closed ISSUE_PROVEN on credentials.py appearing,
+# with the red being panel.py's import dying on the missing module.
+# The guards below keep drift out of the evidence: it never counts as
+# the fix's change (gate 4), and a red it manufactures is refused by
+# name (gates 2/5), uncounted -- the filing evidence is stale, the
+# fixer is not at fault, and the remedy is a refile under one version.
+
+def _excluded_paths(entries):
+    """Path set from an excluded_files record (filing or current)."""
+    out = set()
+    for e in entries or []:
+        if isinstance(e, dict) and e.get("path"):
+            out.add(e["path"])
+        elif isinstance(e, str):
+            out.add(e)
+    return out
+
+def _classification_drift(bug, current):
+    """Paths whose snapshot/current membership differs only because
+    BugCheck's own tree classification moved between filing and close.
+
+    Two directions, one cause: a path in the bug's FILING excluded_files
+    that the current load admits as text (appeared), and a path that
+    existed at filing that the current load excludes (vanished). The
+    filing record is the authority -- it froze what the classifier in
+    force at filing left out, by name and reason, so stores filed
+    before the classifier stamp existed are guarded by the same set.
+    Neither direction is a fixer's change: the fixer never saw the
+    appeared file in any snapshot copy, and did not delete the
+    vanished one.
+    """
+    appeared = {p for p in _excluded_paths(bug.get("excluded_files"))
+                if p in current}
+    vanished = {p for p in _excluded_paths(getattr(current, "excluded_files", []))
+                if p in _existed(bug)}
+    return appeared | vanished
+
+_MISSING_MODULE = re.compile(r"No module named '([\w.]+)'")
+
+def _red_drift_path(result, bug, snap, current):
+    """The filing-excluded path a red's missing module resolves to, or None.
+
+    WHY the filing excluded set is the judge: a ModuleNotFoundError in
+    the snapshot copy is manufactured evidence only when the module's
+    file exists in the repo and BugCheck ITSELF kept it out of the
+    filing snapshot -- the filing excluded_files name those paths. A
+    module absent for any other reason (it never existed; the fix adds
+    it) is the existing gates' business (not_red,
+    repro_depends_on_new_api), never this one's.
+
+    Resolution, exact shapes first: the dotted name (and each prefix)
+    as a path, then either tree's module index. Last, the alias shape
+    The Operator's shim creates -- a package registered under a second
+    name (the_operator for operator/) -- where the path-derived module
+    name lines up with the interpreter's name except for the first
+    component, or is a trailing suffix of it. The excluded set stays
+    the filter throughout, so an unrelated same-stem file in another
+    package cannot manufacture a drift refusal either; the stated
+    limit is a same-stem excluded file at the tree root, which reads
+    as the missing module's file when it is the only candidate.
+    """
+    excluded = _excluded_paths(bug.get("excluded_files"))
+    if not excluded:
+        return None
+    names = _MISSING_MODULE.findall(result.get("output", "") or "")
+    if not names:
+        return None
+    indexes = [_module_index(snap), _module_index(current)]
+    for name in names:
+        parts = name.split(".")
+        candidates = set()
+        for i in range(len(parts), 0, -1):
+            base = "/".join(parts[:i])
+            candidates |= {base + ".py", base + "/__init__.py"}
+            for index in indexes:
+                hit = index.get(".".join(parts[:i]))
+                if hit:
+                    candidates.add(hit)
+        hits = sorted(candidates & excluded)
+        if hits:
+            return hits[0]
+        for path in sorted(excluded):
+            mod = _module_name(path)
+            if not mod:
+                continue
+            mparts = mod.split(".")
+            if mparts == parts[len(parts) - len(mparts):] or (
+                    len(mparts) == len(parts) and mparts[1:] == parts[1:]
+                    and (mparts[0] == parts[0]
+                         or mparts[0] == parts[0].removeprefix("the_")
+                         or parts[0] == mparts[0].removeprefix("the_"))):
+                return path
+    return None
+
 def _maintainer_overlay(r, bug, base, snap):
     """An isolated tree plus the frozen maintainer tests, or ValueError.
 
@@ -3732,9 +3998,7 @@ def _maintainer_intact(r, bug):
     hashes are only worth what the record binding them is worth.
     """
     maint = bug["issue"].get("maintainer_tests")
-    if bug.get("manifest") != _bug_manifest(bug["snapshot"], bug["protected"],
-                                            bug.get("binary_snapshot", {}),
-                                            bug["issue"]):
+    if bug.get("manifest") != _stored_manifest(bug):
         return False
     if not maint:
         return True
@@ -5060,6 +5324,11 @@ def _next_bug(r, budget=None, small_model=False):
                 # files that are gone.
                 bug["tree_hashes"] = {p: sha(t) for p, t in sorted(tree.items())}
                 bug["excluded_files"] = list(tree.excluded_files)
+                # WHY the stamp refreshes with the snapshot (1080-0001):
+                # the refreshed tree IS new evidence under the current
+                # classification, and a stamp from the old tree would
+                # misname the classifier that produced it.
+                bug["classifier"] = _classifier_stamp(r, tree)
                 bug["binary_caps"] = r.binary_caps()
                 # WHY the baseline is RE-RUN, not copied from the store: SPEC
                 # says refresh means new snapshot, protected set AND baseline,
@@ -5074,7 +5343,8 @@ def _next_bug(r, budget=None, small_model=False):
                     bug["baseline"] = r.db.get("baseline")
                 bug["manifest"] = _bug_manifest(
                     bug["snapshot"], bug["protected"], bug["binary_snapshot"],
-                    tree_hashes=bug["tree_hashes"])
+                    tree_hashes=bug["tree_hashes"],
+                    classifier=bug["classifier"])
                 bug["history"].append({"event": "snapshot_refreshed_at_assignment", "at": now()})
             bug["assigned"] = True
         return packet(r, bug, budget, small_model=small_model)
@@ -5980,6 +6250,29 @@ def _close_gates(r, bug, timeout=None):
                 else scrub(result["output"][-300:])[0])
         return (f"maintainer tests {what}: result was {verdict}"
                 f"{' (flaky: runs disagreed)' if flaky else ''}. {tail}")
+    def drift_refusal(paths, what):
+        # WHY uncounted, like snapshot_truncated_product: the filing
+        # evidence was classified by a different BugCheck than the one
+        # judging this close, so no fix can prove against it and the
+        # fixer is not at fault -- the attempt is not burned, the bug
+        # stays OPEN, and the remedy (a refile under one tool version)
+        # is named. Metered like gate 6's uncounted refusal: the runs
+        # that surfaced the drift were paid for.
+        stamp = bug.get("classifier") or {}
+        out = {"id": bug["id"], "refused": "snapshot_classification_drift",
+               "status": bug["status"], "attempt_counted": False,
+               "drifted_paths": sorted(paths),
+               "detail": (f"{what}: {sorted(paths)} changed membership "
+                          f"between the filing snapshot and the current "
+                          f"tree because BugCheck's tree classification "
+                          f"moved (filed under "
+                          f"{stamp.get('tool_version', 'an unrecorded version')}, "
+                          f"closing under {BUGCHECK_VERSION}); a proof "
+                          f"built on that drift would measure the tool, "
+                          f"not the fix. A human refiles the issue "
+                          f"against the current tree under one BugCheck "
+                          f"version.")}
+        r.meter(out, bug); r.save(); return out
     # WHY red gets the snapshot binaries: a reproduction that loads the WASM
     # must fail on the bug, not on a missing file we chose not to carry.
     snap = r.snapshot_tree(bug["snapshot"], bug.get("binary_snapshot"),
@@ -6003,6 +6296,20 @@ def _close_gates(r, bug, timeout=None):
             return refuse(r, bug, "canonical_tree_mutated",
                           _mutation_detail("red (snapshot reproduction)",
                                            red["canonical_mutation"]), current)
+        # WHY before the verdict is honored (1080-0001): a red whose
+        # failure is a module the filing classification excluded from
+        # the snapshot is the tool measuring itself -- the code under
+        # test never ran. Refused by its own name, uncounted, ahead of
+        # the new-API check because the module EXISTED at filing (as a
+        # real file BugCheck left out), which is a different fact from
+        # an API the fix adds.
+        if verdict == "real_failure" and not flaky:
+            drifted = _red_drift_path(red, bug, snap, current)
+            if drifted:
+                return drift_refusal(
+                    [drifted],
+                    "the snapshot red is a missing module for a path "
+                    "BugCheck excluded at filing")
         # WHY before the verdict is judged (Phase 1A): a repro that fails
         # only because it calls an API the fix ADDS (a new keyword, symbol
         # or module) has proven the API was missing, not that the bug's
@@ -6040,6 +6347,16 @@ def _close_gates(r, bug, timeout=None):
             return refuse(r, bug, "canonical_tree_mutated",
                           _mutation_detail("red (maintainer tests)",
                                            maint_red["canonical_mutation"]), current)
+        # WHY the same drift guard as the agent repro (1080-0001): a
+        # maintainer test dying at import on a filing-excluded module
+        # is the classification measuring itself, whichever oracle ran.
+        if verdict == "real_failure" and not flaky:
+            drifted = _red_drift_path(maint_red, bug, snap, current)
+            if drifted:
+                return drift_refusal(
+                    [drifted],
+                    "the maintainer red is a missing module for a path "
+                    "BugCheck excluded at filing")
         if verdict != "real_failure" or flaky:
             return refuse(r, bug, "maintainer_not_red",
                           maint_detail("do not fail on the filing snapshot, so "
@@ -6076,12 +6393,9 @@ def _close_gates(r, bug, timeout=None):
     # legacy store and launder poison. Present means bound or refused;
     # absent means the exact legacy forms. A present-but-None tree_hashes
     # gains nothing (no existed-set, and a new-form store no longer matches).
-    manifest_forms = [_bug_manifest(bug["snapshot"], bug["protected"],
-                                    bug.get("binary_snapshot", {}),
-                                    bug["issue"] if issue else None,
-                                    tree_hashes=None if issue
-                                    else bug.get("tree_hashes"))]
-    if "binary_snapshot" not in bug and "tree_hashes" not in bug and not issue:
+    manifest_forms = [_stored_manifest(bug)]
+    if "binary_snapshot" not in bug and "tree_hashes" not in bug and not issue \
+            and "classifier" not in bug:
         manifest_forms.append(sha(compact([bug["snapshot"], bug["protected"]])))
     manifest_ok = bug.get("manifest") in manifest_forms
     if tampered or poison or unapproved or approved_excluded or not manifest_ok \
@@ -6102,7 +6416,19 @@ def _close_gates(r, bug, timeout=None):
     # precisely the fake fix binaries must not enable.
     issue_changes, deleted = [], False
     if issue:
-        issue_changes = _issue_changes(bug, snap, current)
+        raw_changes = _issue_changes(bug, snap, current)
+        # WHY drift is filtered before the count (1080-0001): a path
+        # that appeared or vanished purely because BugCheck's own
+        # classification moved is not a change the fixer made, and
+        # counting it manufactured 0047's proof. A real change beside
+        # drift still counts and is what proof names; drift alone is
+        # refused by its own name, uncounted, with the refile remedy.
+        drift = _classification_drift(bug, current)
+        issue_changes = [c for c in raw_changes if c["path"] not in drift]
+        if not issue_changes and raw_changes:
+            return drift_refusal(
+                sorted({c["path"] for c in raw_changes}),
+                "the only apparent changes are classification drift")
         if not issue_changes:
             return refuse(r, bug, "no_change",
                           "no real text change outside the harness: comment, "

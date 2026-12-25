@@ -233,5 +233,140 @@ class TestIssueLoop(IssueCase):
         self.assertFalse(any("issue" in t for t in bc.TOOLS))
 
 
+class ClassificationDrift(unittest.TestCase):
+    """WHY this class exists (1080-0001, the phase-2 0047-0001 close):
+    an issue filed while BugCheck's tree classification excluded a
+    source file (v1.0.2 hard-excluded exact-stem credentials.py) and
+    closed after the classification admitted it (the 1079-0001 fix)
+    came back ISSUE_PROVEN with the drifted file as the ONLY change
+    and a red manufactured by its absence from the snapshot copy.
+    These tests reproduce that shape end to end -- filing with the
+    stem-source exception patched out IS the old classification, the
+    same seam the 1079 fix added -- and pin the refusal by name, the
+    uncounted attempt, and the genuine closes that must still prove.
+    """
+
+    PANEL = "from pkg.credentials import load\n\ndef creds():\n    return load()\n"
+    CREDS = "def load():\n    return 'creds'\n"
+    APP = "def value():\n    return 1\n"
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="bugcheck-drift-test-"))
+        self.root = self.base / "repo"; self.root.mkdir()
+        (self.root / "pkg").mkdir()
+        (self.root / "pkg" / "__init__.py").write_text("")
+        (self.root / "pkg" / "credentials.py").write_text(self.CREDS)
+        (self.root / "pkg" / "panel.py").write_text(self.PANEL)
+        (self.root / "pkg" / "app.py").write_text(self.APP)
+        self.r = bc.Repo(self.root)
+
+    def file_under_old_classification(self, title, **kw):
+        # WHY patch the exception, not secret_class: the exception is
+        # the exact seam 1079-0001 added; removing it reproduces the
+        # v1.0.2 classification (exact-stem source hard-excluded) with
+        # no other behavior changed.
+        original = bc._stem_source_exception
+        bc._stem_source_exception = lambda rel: None
+        try:
+            out = bc.file_issue(self.r, title,
+                                "filed under the old classification", **kw)
+        finally:
+            bc._stem_source_exception = original
+        bug = self.r.db["bugs"][out["id"]]
+        self.assertIn("pkg/credentials.py",
+                      {e["path"] for e in bug["excluded_files"]})
+        self.assertNotIn("pkg/credentials.py", bug["snapshot"])
+        return bug
+
+    def repro(self, bug, text):
+        p = self.base / "repro.py"; p.write_text(text)
+        return bc.record_test(self.r, bug, p)
+
+    def test_manufactured_proof_refused_at_red(self):
+        # The 0047 shape exactly: the deciding repro imports panel,
+        # whose import of the filing-excluded credentials module dies
+        # in the snapshot copy; no code changed at all, only the
+        # classification moved. v1.0.3 closed this ISSUE_PROVEN.
+        bug = self.file_under_old_classification("panel creds broken")
+        self.repro(bug, "import pkg.panel\n"
+                        "assert pkg.panel.creds() == 'creds'\n")
+        out = bc.close(self.r, bug)
+        self.assertEqual("snapshot_classification_drift", out["refused"])
+        self.assertEqual(["pkg/credentials.py"], out["drifted_paths"])
+        self.assertFalse(out["attempt_counted"])
+        self.assertEqual((0, "OPEN"), (bug["attempts"], bug["status"]))
+
+    def test_drift_only_change_refused_at_gate4(self):
+        # The red is genuine (app.py is in the snapshot and wrong) but
+        # the ONLY apparent change is the drifted file appearing:
+        # refused by name at gate 4, never a proof, never no_change.
+        bug = self.file_under_old_classification("app value wrong")
+        self.repro(bug, "import pkg.app\nassert pkg.app.value() == 2\n")
+        out = bc.close(self.r, bug)
+        self.assertEqual("snapshot_classification_drift", out["refused"])
+        self.assertFalse(out["attempt_counted"])
+        self.assertEqual((0, "OPEN"), (bug["attempts"], bug["status"]))
+
+    def test_genuine_fix_beside_drift_still_proves(self):
+        # The 0119 pattern under drift: a real red/green pair filed
+        # and closed across the same classification move still proves,
+        # and proof names only the real change -- the drifted file is
+        # filtered out of the change set, not merely forgiven. A suite
+        # is configured so gate 7 runs and the proof is full-strength.
+        (self.root / "test_pkg.py").write_text(
+            "import unittest, pkg.app\nclass T(unittest.TestCase):\n"
+            "    def test_value_is_int(self): "
+            "self.assertIsInstance(pkg.app.value(), int)\n")
+        bug = self.file_under_old_classification("app value wrong",
+                                                 test_command=CMD)
+        self.repro(bug, "import pkg.app\nassert pkg.app.value() == 2\n")
+        (self.root / "pkg" / "app.py").write_text("def value():\n    return 2\n")
+        out = bc.close(self.r, bug)
+        self.assertEqual("ISSUE_PROVEN", out["status"])
+        self.assertEqual(["pkg/app.py"],
+                         [c["path"] for c in bug["proof"]["changed_files"]])
+
+    def test_red_drift_path_alias_and_negative(self):
+        bug = {"excluded_files": [{"path": "operator/credentials.py",
+                                   "reason": "secret_class", "size": 10}]}
+        snap, cur = bc.Tree(), bc.Tree()
+        # The Operator's shim shape: the interpreter's name for the
+        # package (the_operator) differs from the path-derived one
+        # (operator) in the first component only.
+        hit = bc._red_drift_path(
+            {"output": "ModuleNotFoundError: No module named "
+                       "'the_operator.credentials'\n"}, bug, snap, cur)
+        self.assertEqual("operator/credentials.py", hit)
+        direct = bc._red_drift_path(
+            {"output": "ModuleNotFoundError: No module named "
+                       "'operator.credentials'\n"}, bug, snap, cur)
+        self.assertEqual("operator/credentials.py", direct)
+        # An unrelated package with the same stem must not manufacture
+        # a drift refusal.
+        miss = bc._red_drift_path(
+            {"output": "ModuleNotFoundError: No module named "
+                       "'pkg.credentials'\n"}, bug, snap, cur)
+        self.assertIsNone(miss)
+
+    def test_classifier_stamp_bound_and_legacy_form(self):
+        out = bc.file_issue(self.r, "stamp check", "no drift here")
+        bug = self.r.db["bugs"][out["id"]]
+        self.assertEqual(bc.BUGCHECK_VERSION,
+                         bug["classifier"]["tool_version"])
+        self.assertEqual(bug["manifest"], bc._stored_manifest(bug))
+        self.assertTrue(bc._maintainer_intact(self.r, bug))
+        # The stamp is manifest-bound: editing it reads as tampering.
+        bug["classifier"] = dict(bug["classifier"], excluded_count=999)
+        self.assertFalse(bc._maintainer_intact(self.r, bug))
+        # A legacy record -- no stamp, manifest in the pre-1080 form --
+        # still verifies under its own form (presence-keyed, never both).
+        legacy = dict(bug); legacy.pop("classifier")
+        legacy["manifest"] = bc._bug_manifest(
+            legacy["snapshot"], legacy["protected"],
+            legacy["binary_snapshot"], legacy["issue"])
+        self.assertEqual(legacy["manifest"], bc._stored_manifest(legacy))
+        self.assertTrue(bc._maintainer_intact(self.r, legacy))
+
+
 if __name__ == "__main__":
     unittest.main()
