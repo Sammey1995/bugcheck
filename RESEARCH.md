@@ -1,4 +1,4 @@
-# BugCheck with proof gates — research and build decisions
+# Bugprova with proof gates — research and build decisions
 
 Date: 2026-12-19, v3 after Gemini Neon High + Copilot Think Deeper v2
 reviews (same night). Status: **research + flowchart only. No product
@@ -58,7 +58,7 @@ supported subset, all fields required, no extra properties)
 stdio server and the OpenAI-style schemas file, so they can never drift.
 CLI with compact JSON underneath, so anything that can run a command can
 use it even without MCP. Security note found in research: MCP servers
-generally run outside an agent's shell sandbox, so BugCheck itself must
+generally run outside an agent's shell sandbox, so Bugprova itself must
 enforce its own limits (repo path fixed at start, test commands as argv,
 no shell, timeouts) instead of trusting the host.
 
@@ -93,7 +93,7 @@ operators, recording extra state, or special-casing test inputs
   the repo's pre-existing tests are hashed at scan time; silently editing
   or deleting existing tests to get green is a named refusal.
 - **Harness isolation (v2, Gemini's best catch):** tests are not the only
-  attack surface — `conftest.py`, runner config, CI files and BugCheck's
+  attack surface — `conftest.py`, runner config, CI files and Bugprova's
   own store can mock, skip or lie. So the protected set covers all of
   those, and every gate run executes in an isolated temp copy: red in the
   filing-time snapshot tree, green/regression in the current tree with
@@ -102,7 +102,7 @@ operators, recording extra state, or special-casing test inputs
   that runs. Snapshot is content-addressed over the tracked text tree, so
   original versions of any file the LLM changes are on record. Honest
   edge: an LLM with unrestricted disk write can rewrite store + manifest
-  together; recommended deployment keeps `.bugcheck/` unwritable by it.
+  together; recommended deployment keeps `.bugprova/` unwritable by it.
 - **Vacuous-but-red (v3, Copilot's best catch):** a test can be red for a
   trivial reason — it imports a helper only the fix adds, or asserts a new
   string — and red replay alone waves it through. Deterministic tightening:
@@ -155,7 +155,7 @@ low-false-positive bug set + real failing tests from the repo's own suite.
 Detectors are pluggable; Ruff-JSON and SARIF *ingestion* (user runs their
 own tool, we file and gate the findings) is the planned second step. That
 turns the crowded field into suppliers instead of competitors: everyone
-else finds bugs, BugCheck is the part that makes an LLM prove the fix.
+else finds bugs, Bugprova is the part that makes an LLM prove the fix.
 
 ### 6. Fingerprints: rule + path + code, never line number or message
 GitHub's own dedup uses stable ruleId + consistent filepath + a hash of
@@ -182,7 +182,7 @@ opt-in with a timeout — scanning must never silently execute repo code.
 ### 8. Context slicing: a packet, not a repo map
 Aider's repo map (graph-ranked symbols fitted to a ~1k-token budget,
 https://aider.chat/docs/repomap.html) is the right idea for an agent that
-must *find* relevant code. BugCheck already knows exactly where the bug
+must *find* relevant code. Bugprova already knows exactly where the bug
 is, so it can go smaller: one bug, its evidence, the lines around it, the
 enclosing function signature, and the exact next tool call expected.
 **Decision:** hard byte budget per packet (tokens estimated from measured
@@ -200,7 +200,7 @@ must keep failures in the numerator: headline = total Meter B across ALL
 attempted bugs (escalated/disputed/flaky included) divided by PROVEN, beside
 cost per attempted bug; context expansions capped at 3 per bug so the packet
 loop cannot bypass the attempt cap; MCP schema overhead counted once MCP
-exists. Boundary: BugCheck measures context it delivers, in bytes (tokens =
+exists. Boundary: Bugprova measures context it delivers, in bytes (tokens =
 labeled estimate); it cannot see the model's own thinking/output tokens, and
 records host-reported input/output usage when available, never blended.
 **No saving claim vs a competent agent until PLAN.md's evaluation harness
@@ -214,7 +214,7 @@ cloud agent to fix findings
 (https://docs.github.com/en/code-security/tutorials/improve-code-quality/fix-findings-in-prs);
 SonarQube, CodeRabbit, Cursor Bugbot and Snyk all find issues and propose
 AI fixes. Almost all of it is: human dashboard or PR comments, LLM reads
-lots of code, suggestion produced, human reviews. The gaps BugCheck aims
+lots of code, suggestion produced, human reviews. The gaps Bugprova aims
 at are real but narrow:
 1. **LLM as the only user** — no dashboard, no PR comment thread; a local
    tool an agent calls, works with a local LLM and no account.
@@ -248,11 +248,11 @@ re-check, scrubbing, locking, and an evaluation harness before any claim.)
    lower level, never silently equal.
 3. **Detector appetite:** small low-false-positive rule set (recommended)
    or broader/noisier, including security-risk rules like `shell=True`?
-4. **Where the store lives:** `.bugcheck/` inside the target repo
+4. **Where the store lives:** `.bugprova/` inside the target repo
    (recommended, travels with the code) or outside it?
 5. **Interface first:** CLI+JSON core, then MCP (recommended), or MCP from
    day one?
-6. **Name/positioning:** BugCheck as a standalone tool, or framed as the
+6. **Name/positioning:** Bugprova as a standalone tool, or framed as the
    proof-gate layer other scanners plug into? (Recommended: the layer.)
 7. **Caps (v3):** 5 refused closes, 3 context expansions, same failure
    fingerprint twice consecutively = early escalation — right numbers?

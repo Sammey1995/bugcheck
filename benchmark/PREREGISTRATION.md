@@ -1,4 +1,4 @@
-# BugCheck false-rejection rate (FRR), real-bug replay, pre-registration
+# Bugprova false-rejection rate (FRR), real-bug replay, pre-registration
 
 **Registered 2026-12-20T06:05:01-06:00, before any selected instance fetch, checkout, environment attempt, or gate outcome.** Machine record: `preregistration.json` (this file is rendered from it).
 
@@ -13,7 +13,7 @@
 
 - Include: SWE-bench Verified instances in pure-Python repos, non-GPL, not pilot: django, sympy, sphinx, xarray, pytest, requests
 - Era: NO era/date cut. Era drift on cloud Python 3.12.3 (no Docker, no uv/pyenv, only /usr/bin/python3.12) becomes the reported env_invalid class, never a hidden pre-filter. Oversampling + reserves absorb unknown attrition.
-- C-extension exclusion: matplotlib, scikit-learn, astropy excluded a priori: era C code built on Python 3.12.3 with no Docker is near-certain env_invalid and measures the compiler/toolchain, not BugCheck gates
+- C-extension exclusion: matplotlib, scikit-learn, astropy excluded a priori: era C code built on Python 3.12.3 with no Docker is near-certain env_invalid and measures the compiler/toolchain, not Bugprova gates
 - **Generalizability loss: The rate does NOT generalize to C-extension repos, GPL pylint, flask/seaborn (pilot-exhausted), non-Python, or private codebases. It estimates gate acceptance of human fixes in pure-Python public repos that are evaluable on Python 3.12.3 without Docker. env_invalid bugs are a named, reported class outside the denominator, so evaluable-only FRR is conditional on a working era environment.**
 - Pilot excluded (the 8 pilot bugs taught the helper-shaped protected-rule fix; non-independent regression test, excluded from headline): mwaskom__seaborn-3069, mwaskom__seaborn-3187, pallets__flask-5014, psf__requests-5414, psf__requests-6028, pytest-dev__pytest-10051, pytest-dev__pytest-10081, pytest-dev__pytest-10356
 - Difficulty: NOT stratified by difficulty: difficulty is oracle-side (estimated knowing the fix) and reading it would break ID-only blindness; repo is the stratum, hash order is difficulty-blind
@@ -21,7 +21,7 @@
 
 ## Sample
 
-Seed `bugcheck-frr50-20261220`. Rule: within repo, sort pool IDs by sha256(f'{seed}:{instance_id}') hex ascending; primary = first quota, reserve = next in same order.
+Seed `bugprova-frr50-20261220`. Rule: within repo, sort pool IDs by sha256(f'{seed}:{instance_id}') hex ascending; primary = first quota, reserve = next in same order.
 **72 primary + 24 reserve.** Caps: django 20/72 (28%, vs 46% of Verified), sympy 14, sphinx 12, xarray 10, pytest 10, requests 6 (all remaining).
 Sizing: 52 evaluable with 0 false rejections bounds Wilson 95% upper under 7% (README: 0/50=0.071); 72 primary + 24 same-repo reserves because env_invalid attrition is unknown a priori. If evaluable <52 after reserves, report the Wilson CI as-is; NO post-hoc top-up, re-roll, or predicate change.
 
@@ -65,7 +65,7 @@ Reserve (hash order): `sympy__sympy-15599`, `sympy__sympy-16766`, `sympy__sympy-
 
 ## Headline definition
 
-- False rejection: the real BugCheck core issue path (human-file-issue / bc.file_issue + bc.close) refuses the human gold fix on an evaluable bug (held-out maintainer F2P genuinely red on base and green after gold fix in our environment, no baseline-relative P2P regression attributable cleanly; exact evaluability per README/bench.py)
+- False rejection: the real Bugprova core issue path (human-file-issue / bc.file_issue + bc.close) refuses the human gold fix on an evaluable bug (held-out maintainer F2P genuinely red on base and green after gold fix in our environment, no baseline-relative P2P regression attributable cleanly; exact evaluability per README/bench.py)
 - Denominator: evaluable bugs only (accepted + false_rejection)
 - env_invalid: separate reported class by name and cause (collection/import/era/secret-fixture/etc.), never denominator-hidden, never counted as rejection or acceptance
 - Stats: Wilson 95% CI for the rate (0/n has width), per-repo breakdown, env_invalid count/list; bench.py wilson()

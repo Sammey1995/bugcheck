@@ -13,7 +13,7 @@
  "headline": {
   "denominator": "evaluable bugs only (accepted + false_rejection)",
   "env_invalid": "separate reported class by name and cause (collection/import/era/secret-fixture/etc.), never denominator-hidden, never counted as rejection or acceptance",
-  "false_rejection": "the real BugCheck core issue path (human-file-issue / bc.file_issue + bc.close) refuses the human gold fix on an evaluable bug (held-out maintainer F2P genuinely red on base and green after gold fix in our environment, no baseline-relative P2P regression attributable cleanly; exact evaluability per README/bench.py)",
+  "false_rejection": "the real Bugprova core issue path (human-file-issue / bc.file_issue + bc.close) refuses the human gold fix on an evaluable bug (held-out maintainer F2P genuinely red on base and green after gold fix in our environment, no baseline-relative P2P regression attributable cleanly; exact evaluability per README/bench.py)",
   "issue_quotes_fix": "bench.py leak_check flags (issue_quotes_fix_patch / test_patch / issue_names_fail_to_pass) do NOT exclude from FRR headline: FRR replay has no agent and the gold fix is applied by the grader, so issue-text contamination cannot help the fix pass the gates. Flags are recorded per instance in the manifest and DO exclude from any later agent-run headline (reported separately there), per README protocol.",
   "stats": "Wilson 95% CI for the rate (0/n has width), per-repo breakdown, env_invalid count/list; bench.py wilson()"
  },
@@ -28,7 +28,7 @@
  "n_primary": 72,
  "n_reserve": 24,
  "predicate": {
-  "c_extension_exclusion": "matplotlib, scikit-learn, astropy excluded a priori: era C code built on Python 3.12.3 with no Docker is near-certain env_invalid and measures the compiler/toolchain, not BugCheck gates",
+  "c_extension_exclusion": "matplotlib, scikit-learn, astropy excluded a priori: era C code built on Python 3.12.3 with no Docker is near-certain env_invalid and measures the compiler/toolchain, not Bugprova gates",
   "difficulty": "NOT stratified by difficulty: difficulty is oracle-side (estimated knowing the fix) and reading it would break ID-only blindness; repo is the stratum, hash order is difficulty-blind",
   "era": "NO era/date cut. Era drift on cloud Python 3.12.3 (no Docker, no uv/pyenv, only /usr/bin/python3.12) becomes the reported env_invalid class, never a hidden pre-filter. Oversampling + reserves absorb unknown attrition.",
   "excluded_repos": {
@@ -57,7 +57,7 @@
  "registered_at": "2026-12-20T06:05:01-06:00",
  "registered_before": "any selected instance fetch, checkout, environment attempt, or gate outcome",
  "reserve_rule": "A reserve is attempted only to replace an env_invalid in the SAME repo, in hash order, continuing until that repo's primary quota is evaluable or its reserves are exhausted. Reserves never replace a false rejection or an accepted bug. Every attempted instance (primary and reserve, including env_invalid) is reported by name.",
- "seed": "bugcheck-frr50-20261220",
+ "seed": "bugprova-frr50-20261220",
  "selection_rule": "within repo, sort pool IDs by sha256(f'{seed}:{instance_id}') hex ascending; primary = first quota, reserve = next in same order",
  "sizing": "52 evaluable with 0 false rejections bounds Wilson 95% upper under 7% (README: 0/50=0.071); 72 primary + 24 same-repo reserves because env_invalid attrition is unknown a priori. If evaluable <52 after reserves, report the Wilson CI as-is; NO post-hoc top-up, re-roll, or predicate change.",
  "source": "princeton-nlp/SWE-bench_Verified (500), exact instance_id datasets-server /filter fetches only; no whole-dataset download or republication; local evaluation with attribution",
@@ -206,5 +206,5 @@
    "source_license": "BSD-3-Clause"
   }
  },
- "title": "BugCheck false-rejection rate (FRR), real-bug replay, pre-registration"
+ "title": "Bugprova false-rejection rate (FRR), real-bug replay, pre-registration"
 }

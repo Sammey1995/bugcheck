@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Drift guard between the core and the sqlite state module.
 
-SOURCE-TREE-ONLY (comment review R1, v1.0.1): bugcheck_state.py is the
+SOURCE-TREE-ONLY (comment review R1, v1.0.1): bugprova_state.py is the
 REJECTED v1 store design, kept as a design artifact -- it is not
 shipped in the wheel and is not a live backend. This guard exists for
 the source tree, where both modules live; it makes no claim about any
 installed tree.
 
 WHY this test exists (DESIGN-sqlite-state step 1, run in Phase 1B):
-bugcheck_state.py deliberately does not import bugcheck.py, so its
+bugprova_state.py deliberately does not import bugprova.py, so its
 copies of the status sets and proof contract are a second source of
 truth -- and a second source of truth drifts. It is not hypothetical:
 the core's issue build added ISSUE_PROVEN / ISSUE_CLOSED_LOWER_PROOF
@@ -27,8 +27,8 @@ today and a silent rename would break them just as thoroughly.
 import sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
-import bugcheck as bc
-import bugcheck_state as st
+import bugprova as bc
+import bugprova_state as st
 import eval_harness
 
 
@@ -36,7 +36,7 @@ class DriftGuard(unittest.TestCase):
     def test_status_sets_agree(self):
         self.assertEqual(set(bc.STATUSES), set(st.STATUSES),
                          "core and state module disagree on bug statuses; "
-                         "update bugcheck.STATUSES and bugcheck_state.STATUSES together")
+                         "update bugprova.STATUSES and bugprova_state.STATUSES together")
 
     def test_proof_status_sets_agree(self):
         self.assertEqual(set(bc.PROOF_STATUSES), set(st.PROOF_STATUSES),
@@ -49,7 +49,7 @@ class DriftGuard(unittest.TestCase):
         # maintainer-only issue path emits test_hash=None -- the key is
         # present; prove_record's truthiness check refusing that shape
         # is a named integration gap in DESIGN-sqlite-state, Phase 1B.)
-        base = Path(tempfile.mkdtemp(prefix="bugcheck-drift-"))
+        base = Path(tempfile.mkdtemp(prefix="bugprova-drift-"))
         r = eval_harness.make(base / "repo")
         b = eval_harness.bug(r)
         eval_harness.repro(r, b)
@@ -58,7 +58,7 @@ class DriftGuard(unittest.TestCase):
         self.assertEqual("PROVEN", out.get("status"), out)
         for f in st.PROOF_REQUIRED:
             self.assertIn(f, b["proof"], f"core proof lacks {f!r}, "
-                          "which bugcheck_state.prove_record requires")
+                          "which bugprova_state.prove_record requires")
 
     def test_state_module_can_record_an_issue_proof(self):
         # The regression this guard was written for: an issue-level

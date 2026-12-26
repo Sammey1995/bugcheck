@@ -1,8 +1,8 @@
-# BugCheck with proof gates — build plan
+# Bugprova with proof gates — build plan
 
 Version: v3 preview, 2026-12-19 (one combined fix: Gemini Neon High +
 Copilot Think Deeper v2 catches that checked out; hallucinated items not
-applied). **Step 1 + 1.5 built 2026-12-19; pytest support, the script-suite adapter and binary assets added 2026-12-20 at Samuel's picks (54/54 eval, 24 tests, Operator port 7/7, real pytest 9.2.0 in a scratch venv, real TokenCrunch script baseline 18/20 pre-binary with both errors one binary WASM, copy re-baseline still to run; BugCheck stays stdlib). Steps 2-3 not built.** What v1 is: SPEC.md.
+applied). **Step 1 + 1.5 built 2026-12-19; pytest support, the script-suite adapter and binary assets added 2026-12-20 at Samuel's picks (54/54 eval, 24 tests, Operator port 7/7, real pytest 9.2.0 in a scratch venv, real TokenCrunch script baseline 18/20 pre-binary with both errors one binary WASM, copy re-baseline still to run; Bugprova stays stdlib). Steps 2-3 not built.** What v1 is: SPEC.md.
 Why: RESEARCH.md. Gate numbers/names/caps/metrics here are the SPEC.md ones.
 
 Design discipline: v1 stays buildable. Held-out/mutation test grading,
@@ -14,7 +14,7 @@ comparison are named later layers with honest v1 limits — not v1 scope.
 ### Step 1 — core loop, Python repos, stdlib only, CLI + JSON
 In dependency order, each piece tested before the next leans on it:
 
-1. **Store + snapshot + lock** — `.bugcheck/` layout, exclusive file lock
+1. **Store + snapshot + lock** — `.bugprova/` layout, exclusive file lock
    around mutations ("store busy", never interleaved writes),
    content-addressed snapshot objects (dedup by hash, size cap),
    protected-set manifest (existing tests, `conftest.py`, runner config, CI

@@ -1,11 +1,11 @@
-"""Build glue for the BugCheck distributions (Phase 3, 2026-12-22).
+"""Build glue for the Bugprova distributions (Phase 3, 2026-12-22).
 
 WHY this file exists at all, when pyproject.toml carries the metadata:
-the Operator adapter's source of truth is operator-port/bugcheck_operator.py
+the Operator adapter's source of truth is operator-port/bugprova_operator.py
 -- that directory is its home, beside WIRING.md and its offline tests,
 and the adapter's own loader contract is written against it. The wheel,
 however, must ship it as the importable top-level module
-`bugcheck_operator`, beside the core modules it loads by sibling path.
+`bugprova_operator`, beside the core modules it loads by sibling path.
 setuptools' py-modules cannot name a module outside the project root, so
 this custom build step copies the adapter into the build tree. The copy
 is a build artifact, regenerated on every build; the file in
@@ -31,8 +31,8 @@ class build_py_with_operator(build_py):
 
     def run(self):
         super().run()
-        src = Path(__file__).parent / "operator-port" / "bugcheck_operator.py"
-        dst = Path(self.build_lib) / "bugcheck_operator.py"
+        src = Path(__file__).parent / "operator-port" / "bugprova_operator.py"
+        dst = Path(self.build_lib) / "bugprova_operator.py"
         shutil.copyfile(src, dst)
 
 

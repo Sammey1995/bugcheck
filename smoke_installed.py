@@ -5,7 +5,7 @@ WHY this exists beside the test suite: the unit/eval suites run against
 the source tree, so they cannot see a packaging break -- a module left
 out of py-modules, a console script pointing at the wrong callable, the
 Operator adapter missing from the wheel. This script runs against an
-INSTALLED BugCheck (a venv built from the built wheel/sdist), refuses to
+INSTALLED Bugprova (a venv built from the built wheel/sdist), refuses to
 run if the imports resolve back into the source tree, and drives the
 real CLI end to end on a tiny seeded repo: scan -> next_bug ->
 record_test -> fix -> close -> PROVEN, timed. The demo budget is 60
@@ -13,7 +13,7 @@ seconds; the number measured is printed, not asserted into a claim.
 
 Usage:
     python3 -m venv /tmp/bc-venv
-    /tmp/bc-venv/bin/pip install dist/bugcheck-1.0.0-py3-none-any.whl
+    /tmp/bc-venv/bin/pip install dist/bugprova-1.0.0-py3-none-any.whl
     /tmp/bc-venv/bin/python smoke_installed.py --work /tmp/bc-smoke
 
 Prints one JSON object: per-step seconds, the close verdict, where each
@@ -77,8 +77,8 @@ def main():
     # Import provenance first: if any module resolves into the source
     # tree, this run proves nothing about the installed package.
     provenance = {}
-    for name in ("bugcheck", "bugcheck_faces", "bugcheck_ingest",
-                 "bugcheck_operator", "bugcheck_sandbox"):
+    for name in ("bugprova", "bugprova_faces", "bugprova_ingest",
+                 "bugprova_operator", "bugprova_sandbox"):
         mod = __import__(name)
         origin = str(Path(mod.__file__).resolve())
         if origin.startswith(str(SOURCE_TREE) + "/"):
@@ -86,12 +86,12 @@ def main():
         provenance[name] = origin
 
     # WHY two names (1038-0001): setuptools installs the console
-    # script as "bugcheck" on POSIX but "bugcheck.exe" on Windows.
+    # script as "bugprova" on POSIX but "bugprova.exe" on Windows.
     # Probing only the POSIX name made the smoke exit immediately on
     # Windows even though the wheel had installed cleanly, so an
     # installed tree there could never be proven by this script.
     cli = None
-    for name in ("bugcheck", "bugcheck.exe"):
+    for name in ("bugprova", "bugprova.exe"):
         candidate = Path(sys.executable).with_name(name)
         if candidate.exists():
             cli = candidate
@@ -99,7 +99,7 @@ def main():
     if cli is None:
         raise SystemExit(
             "console script missing beside interpreter: "
-            f"{Path(sys.executable).with_name('bugcheck')}")
+            f"{Path(sys.executable).with_name('bugprova')}")
 
     repo = work / "demo-repo"
     repo.mkdir(exist_ok=True)
@@ -120,7 +120,7 @@ def main():
     repro.write_text(REPRO)
     _, steps["record_test"] = run([str(cli), "--repo", str(repo),
                                    "record_test", bug_id, str(repro)])
-    (repo / "app.py").write_text(FIXED)  # the host edits; BugCheck judges
+    (repo / "app.py").write_text(FIXED)  # the host edits; Bugprova judges
     out, steps["close"] = run([str(cli), "--repo", str(repo), "close", bug_id])
     verdict = json.loads(out)
     total = time.monotonic() - t_demo

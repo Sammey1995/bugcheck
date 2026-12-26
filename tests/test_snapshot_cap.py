@@ -13,7 +13,7 @@ import collections, contextlib, io, json, sys, tempfile, unittest
 from unittest import mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
-import bugcheck as bc
+import bugprova as bc
 
 APP = "def add(item, items=[]):\n    items.append(item)\n    return items\n"
 TESTS = ("import unittest, app\nclass T(unittest.TestCase):\n"
@@ -195,12 +195,12 @@ class Filing(unittest.TestCase):
 class OperatorConfig(unittest.TestCase):
     def test_human_config_cap_and_named_scan_refusal(self):
         sys.path.insert(0, str(Path(__file__).parent.parent / "operator-port"))
-        import bugcheck_operator as bo
+        import bugprova_operator as bo
         r = repo(self, extra={"big.py": "#" + "p" * 5000 + "\n"})
-        tools = bo.BugCheckTools(repos={"demo": {
+        tools = bo.BugprovaTools(repos={"demo": {
             "path": str(r.root), "test_command": CMD,
             "snapshot_cap_bytes": 500}})
-        out = tools.dispatch("bugcheck_scan", {"repo": "demo",
+        out = tools.dispatch("bugprova_scan", {"repo": "demo",
                                                "snapshot_cap_bytes": 10**9})
         # The smuggled caller argument neither raises nor lowers anything:
         # the human config's 500 governs, and the seat gets a named verdict.
@@ -209,7 +209,7 @@ class OperatorConfig(unittest.TestCase):
         self.assertNotIn("would_cut_sample", out["result"])
         self.assertEqual(500, bc.Repo(r.root).snapshot_cap())
         with self.assertRaises(ValueError):
-            bo.BugCheckTools(repos={"demo": {
+            bo.BugprovaTools(repos={"demo": {
                 "path": str(r.root), "snapshot_cap_bytes": -1}})
 
 
@@ -248,11 +248,11 @@ class DiskGuard(unittest.TestCase):
         self.assertEqual(({"app.py"}, False), (set(snap), truncated))
 
     def test_materialize_refuses_before_temp_dir(self):
-        before = set(Path(tempfile.gettempdir()).glob("bugcheck-*"))
+        before = set(Path(tempfile.gettempdir()).glob("bugprova-*"))
         with _free(1024), self.assertRaises(bc.SnapshotDiskSpace) as cm:
             bc.materialize(bc.Tree({"app.py": "x" * 5000}))
         self.assertEqual("isolated run copy", cm.exception.detail["what"])
-        self.assertEqual(before, set(Path(tempfile.gettempdir()).glob("bugcheck-*")))
+        self.assertEqual(before, set(Path(tempfile.gettempdir()).glob("bugprova-*")))
 
     def test_scan_disk_refusal_named_nothing_filed(self):
         r = repo(self, extra={"big.py": "#" + "p" * 5000 + "\n"})

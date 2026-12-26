@@ -1,9 +1,9 @@
-# BugCheck with proof gates — v1 spec
+# Bugprova with proof gates — v1 spec
 
 Version: v3 preview, 2026-12-19 (one combined fix from Gemini Neon High
 and Copilot Think Deeper v2 reviews; only catches that checked out against
 the actual files — see GEMINI-V2-REVIEW.md and COPILOT-V2-REVIEW.md for the
-hallucinated gates/sections NOT applied). **V1 core built 2026-12-19: bugcheck.py + eval_harness.py; 54/54 eval (incl. real pytest, script suites and binary assets), 24 tests. MCP/ingestion still later steps.**
+hallucinated gates/sections NOT applied). **V1 core built 2026-12-19: bugprova.py + eval_harness.py; 54/54 eval (incl. real pytest, script suites and binary assets), 24 tests. MCP/ingestion still later steps.**
 This file is what v1 is. PLAN.md is build order, RESEARCH.md is why. Gate
 numbers, names, caps and metrics are identical in all three and in both
 flowcharts.
@@ -23,7 +23,7 @@ PLAN.md, generated from the same tool table).
 
 ## Core loop (chart 1, boxes 1–11)
 
-1. **Repo in** — point BugCheck at a folder.
+1. **Repo in** — point Bugprova at a folder.
 2. **Hash gate** — unchanged files skipped; only changed files scanned.
    Meter A counts bytes read on disk.
 3. **Deterministic detectors + baseline** — small low-false-positive Python
@@ -49,7 +49,7 @@ PLAN.md, generated from the same tool table).
      the LLM later changes is on record, not just the buggy file;
    - the **protected set**, hashed: existing tests, `conftest.py` files,
      runner config (`pyproject.toml`, `pytest.ini`, `setup.cfg`, `tox.ini`),
-     CI files (e.g. `.github/workflows/`), and BugCheck's own store manifest.
+     CI files (e.g. `.github/workflows/`), and Bugprova's own store manifest.
 6. **LLM asks** `next_bug()` — one bug, on purpose. Escalated, disputed and
    already-fixed bugs are skipped.
 7. **Re-check at assignment (v3)** — before that bug is handed out, local
@@ -76,7 +76,7 @@ A bug may sit while the repo moves on. Defined, not improvised:
 - **Relevant tree** = the buggy file, the protected set, and the configured
   test command. Unrelated edits elsewhere change nothing.
 - At assignment: fingerprint gone → `ALREADY_FIXED_UNPROVEN` (someone or
-  something fixed it; BugCheck did not prove a fix, so it is never PROVEN,
+  something fixed it; Bugprova did not prove a fix, so it is never PROVEN,
   and stats keep it out of the verified count). Fingerprint present and
   relevant tree unchanged → original snapshot/baseline stand. Fingerprint
   present and relevant tree changed → **refresh before the LLM starts**:
@@ -90,7 +90,7 @@ A bug may sit while the repo moves on. Defined, not improvised:
 `stats`. No tool dumps the repo, the store, or a whole file by default.
 Human override, counter reset and protected-file exceptions are deliberately
 **not** LLM tools. Test commands are argv, no shell, fixed repo path,
-timeouts — BugCheck enforces its own limits because an MCP host's sandbox
+timeouts — Bugprova enforces its own limits because an MCP host's sandbox
 may not.
 
 The reproduction test is recorded into the store (hashed at record time),
@@ -141,7 +141,7 @@ Editing `conftest.py` to mock a test must not work, and neither must
   auto-detected (a close must mean the same thing per machine; untrusted
   code needs a separate OS user/container). Instead every red/green/suite
   run is fingerprinted before and after over the canonical root — file
-  bytes hashed up to the binary cap, `.bugcheck/` and `__pycache__`
+  bytes hashed up to the binary cap, `.bugprova/` and `__pycache__`
   included, symlinks by target and never followed, secret-class/oversized
   by size+mtime+mode only (secrets are never read), `.git`/`.venv`/`venv`/
   `node_modules` contents not walked. Any added/removed/changed path in
@@ -155,8 +155,8 @@ Editing `conftest.py` to mock a test must not work, and neither must
   are indistinguishable. Proof: `canonical_tree_mutation: none_detected`.
 - Store integrity honest limit: a manifest hash catches edits, but an LLM
   with unrestricted write access to the whole disk can rewrite store and
-  manifest together. Recommended deployment is BugCheck as a separate
-  process with `.bugcheck/` not writable by the LLM; v1 says this plainly
+  manifest together. Recommended deployment is Bugprova as a separate
+  process with `.bugprova/` not writable by the LLM; v1 says this plainly
   instead of claiming cryptographic proof it does not have.
 
 ## The seven gates (chart 2, exact names)
@@ -224,7 +224,7 @@ is never silently averaged and never burns the LLM's attempts.
 
 - **Meter A:** bytes local code read on disk. Context, not a claim: nobody's
   real baseline is an agent reading the whole repo.
-- **Meter B:** bytes BugCheck handed to the LLM (packets, expansions,
+- **Meter B:** bytes Bugprova handed to the LLM (packets, expansions,
   refusals, results; MCP tool-schema overhead counted too, once MCP exists).
 - **Headline: total Meter B across ALL attempted bugs — proven, escalated,
   disputed, flaky — divided by PROVEN closes.** Failures stay in the
@@ -234,7 +234,7 @@ is never silently averaged and never burns the LLM's attempts.
   anywhere, until the evaluation harness in PLAN.md measures that comparison
   for real. Measured spend is a fact; saving is a comparison we have not run.
 
-Honesty boundary: BugCheck measures the context *it delivers*, in measured
+Honesty boundary: Bugprova measures the context *it delivers*, in measured
 bytes; tokens are a labeled estimate from those bytes. It cannot see the
 model's own thinking/output tokens; if the host reports real usage (input
 and output), v1 records it beside the estimate and the headline can be shown
@@ -242,7 +242,7 @@ in host tokens too — labeled which is which, never blended.
 
 ## Store and locking
 
-Proposed: `.bugcheck/` inside the target repo (Samuel's decision at
+Proposed: `.bugprova/` inside the target repo (Samuel's decision at
 preview) — bug records, snapshot objects, baseline, stats, plus one
 human-readable fix-it file export, open and fixed in the same file.
 
@@ -282,7 +282,7 @@ agents in separate worktrees are a later layer, deliberately.
 1. Python only v1 (recommended) or Python + one more?
 2. No test suite: labeled lower proof level (recommended) or refuse?
 3. Small low-noise rules (recommended) or broader, incl. `shell=True` class?
-4. `.bugcheck/` in repo (recommended) or outside?
+4. `.bugprova/` in repo (recommended) or outside?
 5. CLI+JSON core, then MCP (recommended), or MCP day one?
 6. Standalone tool, or proof-gate layer other scanners plug into
    (recommended framing)?
@@ -294,7 +294,7 @@ agents in separate worktrees are a later layer, deliberately.
 Runner is detected from the opt-in test-command argv (or explicit
 `--runner`), never from repo contents. Pytest results are JUnit XML
 (xunit1, for the file attribute) written inside the isolated copy — a proof
-gate must not scrape a UI. BugCheck stays stdlib only; the command's own
+gate must not scrape a UI. Bugprova stays stdlib only; the command's own
 interpreter provides pytest, and reproduction runs reuse that exact prefix.
 Baseline semantics: passed / failures / errors / skipped (skip+xfail
 collected, neither passed nor failed) / collected count; a baseline-passing
@@ -311,14 +311,14 @@ file::classname::name.
 ## Script suites + detector exclusion (added 2026-12-20, Samuel's pick)
 
 The real-repo lesson: TokenCrunch's suites are scripts (exit code + PASS/FAIL
-lines, zero `def test_`), so BugCheck could scan it and prove nothing. Now a
+lines, zero `def test_`), so Bugprova could scan it and prove nothing. Now a
 maintainer may configure `script_suites` instead of a test command: an
 explicit frozen list of argv lists or `{name, argv, env}` objects. Never
 discovery or a glob (repo contents must not decide what executes, and a
 deleted suite must fail the count, not vanish), never a shell, never from an
 LLM caller (the Operator adapter keeps it in human config). Runner selection
 comes from that configuration alone. Each script runs in its own isolated
-copy, timeout per script (persisted), `{BUGCHECK_TREE}` in argv/env points
+copy, timeout per script (persisted), `{BUGPROVA_TREE}` in argv/env points
 into the copy so cross-engine suites cannot silently test the canonical tree.
 
 **One script = one named test.** PASS/FAIL lines are a veto plus a gated
@@ -486,7 +486,7 @@ drift into two different designs.
   at filing, dry-applied while a human is present, and materialized only in
   isolated red/green copies. Held-out is a wire promise, not confinement:
   packets/refusals/results carry no maintainer paths, command, output, or
-  test names, but frozen objects live in `.bugcheck` and a shell-capable
+  test names, but frozen objects live in `.bugprova` and a shell-capable
   agent in that repo can read them.
 - **Packet budget** defaults to 8,000 serialized bytes (explicit budgets
   win): scrubbed issue text, counts-and-modules index, capped symbol outline

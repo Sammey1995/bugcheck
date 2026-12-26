@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import bugcheck as bc  # noqa: E402
+import bugprova as bc  # noqa: E402
 
 TESTS = ("import unittest, calc\n"
          "class T(unittest.TestCase):\n"

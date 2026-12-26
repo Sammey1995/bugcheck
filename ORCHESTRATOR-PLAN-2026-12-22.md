@@ -1,4 +1,4 @@
-# BugCheck — Orchestrator finish plan (Antigravity, Neon High, 2026-12-22)
+# Bugprova — Orchestrator finish plan (Antigravity, Neon High, 2026-12-22)
 
 Reconstructed from the Orchestrator conversation summary handed to the
 Phase 1 worker; wording is Muse's, structure and decisions are the
@@ -18,7 +18,7 @@ Orchestrator's. Samuel reviews before any push (Phase 4).
    downgrade; full record in DESIGN-sqlite-state.md, Phase 1B decision).
 3. **Tier-2 isolation** (Phase 1C): bwrap wrapping where available,
    `isolation_level` stamped honestly where it is not. **DONE 2026-12-22:**
-   `bugcheck_sandbox.py`, opt-in (`BUGCHECK_SANDBOX=1` / `require`),
+   `bugprova_sandbox.py`, opt-in (`BUGPROVA_SANDBOX=1` / `require`),
    three-leg probe, namespace variants, store masked, `os_sandbox`
    stamped only when the probe passed; probes in tests/test_sandbox.py
    and eval cases `sbx_*`.
@@ -29,7 +29,7 @@ Orchestrator's. Samuel reviews before any push (Phase 4).
 5. **Packaging** (Phase 3): installable package, README with only measured
    claims, docs matching the shipped gates. **MOSTLY DONE 2026-12-22:**
    pyproject + setup.py (Operator adapter folded into the wheel as
-   `bugcheck_operator`), wheel built with all six modules in build/lib,
+   `bugprova_operator`), wheel built with all six modules in build/lib,
    contract tests (tests/test_contracts.py), SECURITY.md, EVAL.md,
    README updated to Phase 2 numbers, and the Phase 2 unittest-import
    repro-kind trap fixed (fix-it 1025-0001 FIXED+PROVEN; eval 161/161).
@@ -40,7 +40,7 @@ Orchestrator's. Samuel reviews before any push (Phase 4).
    wheel). Neither was run around the flag; see EVIDENCE-packaging.json.
    **Orchestrator Phase 3 blockers then cleared the same day:** label
    audit (ISSUE_PROVEN = origin, never prover; agent-only pin added),
-   dead sqlite path stripped from the wheel (bugcheck_state unshipped)
+   dead sqlite path stripped from the wheel (bugprova_state unshipped)
    with JSON+flock documented POSIX-local-only and fsync added beside
    the atomic replace, EVAL wording fixed (transcript bytes, never
    "cost"; intent-to-treat 17/20; django-13089 named), SECURITY loud

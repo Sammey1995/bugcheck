@@ -1,15 +1,32 @@
 # Changelog
 
-All notable changes to BugCheck are recorded here, in
+All notable changes to Bugprova are recorded here, in
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) style.
-BugCheck is versioned with [Semantic Versioning](https://semver.org/).
+Bugprova is versioned with [Semantic Versioning](https://semver.org/).
 Numbers quoted below are the measured record in `EVAL.md` and the
 benchmark reports, with their caveats — not marketing claims.
+
+## [Unreleased]
+
+### Changed
+
+- **Project renamed: BugCheck is now Bugprova** (Dec 26, 2026, by
+  Samuel's pick). Every module, file, command, and document was
+  renamed to match: `bugcheck.py` is now `bugprova.py`, the
+  `bugcheck` / `bugcheck-faces` / `bugcheck-ingest` commands are now
+  `bugprova` / `bugprova-faces` / `bugprova-ingest`, and the GitHub
+  repository moved from `Sammey1995/bugcheck` to
+  `Sammey1995/bugprova` (the old URL redirects). No behavior changed;
+  the full test suite and eval pass unchanged (unit 176/176; eval at
+  exact parity with the pre-rename tree). Entries below this one
+  were written while the project
+  was named BugCheck; the name has been updated in them to Bugprova
+  for consistency, and they otherwise record the releases as shipped.
 
 ## [1.0.4] - 2026-12-25
 
 A proof-integrity fix: a close could be "proven" by a change in
-BugCheck's own file-classification rules between filing and closing,
+Bugprova's own file-classification rules between filing and closing,
 with no real code change at all. Found when bug 0047-0001 (The
 Operator) was re-run after the v1.0.3 fix: it had been filed under
 v1.0.2, whose classification hard-excluded `operator/credentials.py`
@@ -43,9 +60,9 @@ still proves, naming only the real change.
 
 ## [1.0.3] - 2026-12-25
 
-Three defects found by pointing BugCheck at a real repo (The
+Three defects found by pointing Bugprova at a real repo (The
 Operator) whose top-level package is named `operator` — the same
-name as a Python stdlib module. Together they meant BugCheck could
+name as a Python stdlib module. Together they meant Bugprova could
 not run repros against that repo at all, and one of its proof gates
 could pass on a test that never executed. Verified: unit 171/171
 (including 3 new regression tests), eval 161/161 with 0 false
@@ -59,7 +76,7 @@ count (1,094 = 1,094; v1.0.2 copies collected only 480).
   tree root on `PYTHONPATH`, so CPython's site init imported the
   repo's `operator` package instead of the stdlib one and died
   (`ImportError: cannot import name 'eq' from 'operator'`).
-  `PYTHONPATH` now carries only a BugCheck-owned sitecustomize
+  `PYTHONPATH` now carries only a Bugprova-owned sitecustomize
   shim, in the per-run temp dir, which inserts the run's cwd into
   `sys.path` after interpreter startup — stdlib names are pinned
   before the tree root becomes visible. (A human-supplied
@@ -115,7 +132,7 @@ test-portability error in the sqlite state tests) and on Linux
   slash on Windows, as `urllib.request.url2pathname` does; POSIX is
   unchanged.
 - `smoke_installed.py` looked for the console script under its POSIX
-  name (`bugcheck`) only; Windows installs `bugcheck.exe`, so the
+  name (`bugprova`) only; Windows installs `bugprova.exe`, so the
   smoke exited immediately even after a clean wheel install. It now
   probes both names.
 - Test-suite portability on Windows (assertions only, no product
@@ -138,7 +155,7 @@ with 0 false closes).
 
 - Comment review R1–R8 (see `COMMENT-REVIEW-LOCAL.md` in the project
   records): the source-tree-only sqlite design artifact
-  (`bugcheck_state.py`, rejected for v1) is now labelled as such in
+  (`bugprova_state.py`, rejected for v1) is now labelled as such in
   the headers of the tests that exercise it, instead of reading as a
   live optional backend; a decision-ID legend in the core module
   docstring explains the provenance ids comments cite (fix-it record
@@ -168,7 +185,7 @@ with 0 false closes).
 
 ## [1.0.0] - 2026-12-22
 
-First public release. BugCheck is an LLM-native bug tracker with
+First public release. Bugprova is an LLM-native bug tracker with
 deterministic proof gates: plain local code scans a Python repo, files
 bugs with evidence, hands the model one small packet at a time, and
 refuses to close a bug until seven code-checked gates pass. It is a
@@ -195,7 +212,7 @@ tool — see "Known limits" for what that means in measured terms.
   the host edits code, the gates check the claim.
 - Five low-noise stdlib AST detectors, plus ingestion of the repo's own
   failing tests. External findings arrive through Ruff JSON / SARIF
-  reports a human feeds in (`bugcheck_ingest.py`); BugCheck never runs
+  reports a human feeds in (`bugprova_ingest.py`); Bugprova never runs
   a detector, and gate 6 for an external rule requires a fresh
   human-recorded same-tool recheck bound to the flagged file's hash.
 - Human-filed issues with no detector: filed cold, secret-scrubbed and
@@ -211,9 +228,9 @@ tool — see "Known limits" for what that means in measured terms.
   per bug, expansions send only undelivered lines under a hard byte
   budget, and reproduction-shape help is opt-in (`--small-model`) or
   delivered inside refusal diagnostics, not taxed on every packet.
-- Tier 2 sandbox (opt-in, Linux): with `BUGCHECK_SANDBOX=1`, gate runs
+- Tier 2 sandbox (opt-in, Linux): with `BUGPROVA_SANDBOX=1`, gate runs
   execute under bubblewrap — network off, filesystem read-only except
-  the isolated copy, the `.bugcheck` store masked — after a three-leg
+  the isolated copy, the `.bugprova` store masked — after a three-leg
   probe passes on the machine; proofs then stamp
   `isolation_level: os_sandbox`. Default remains Tier 1 (clean
   worktree, `clean_worktree` stamp).
@@ -237,13 +254,13 @@ tool — see "Known limits" for what that means in measured terms.
   **1 false rejection / 51 evaluable = 1.96%, Wilson 95% CI
   [0.35%, 10.30%]**. FRR ≤ 7% is not proven: the point estimate is
   under it, the upper CI is over it. The one rejection
-  (django-12325) was diagnosed as BugCheck's own gate-7 mechanism and
+  (django-12325) was diagnosed as Bugprova's own gate-7 mechanism and
   fixed (0964-0001 above); the registered headline stays 1/51 and the
   re-proof is a labeled regression test, not a new rate.
 - Agent fixes, interactive loop (Phase 2, 20 pre-registered real
   bugs, blind fixers, held-out maintainer tests grading both arms):
   ungated agents were oracle-correct on 18/20 with 2 false closes;
-  the BugCheck-gated loop was oracle-correct on 17/19 per-protocol
+  the Bugprova-gated loop was oracle-correct on 17/19 per-protocol
   (17/20 intent-to-treat) with the **same 2 false closes** — parity
   on correctness, not a win.
 - Cost of the gate, honestly: **+36% transcript bytes per verified
@@ -272,7 +289,7 @@ tool — see "Known limits" for what that means in measured terms.
 - Tier 1 is detection, not confinement: code under test runs as the
   invoking user. Post-run canonical-tree mutation detection catches
   writes after the fact; real containment needs Tier 2 (bwrap,
-  opt-in) or an OS/container boundary around BugCheck itself.
+  opt-in) or an OS/container boundary around Bugprova itself.
 - The store is JSON + flock, supported on POSIX local filesystems
   only; the single-writer and durability promises do not hold on
   NFS/SMB, and Windows is not a v1 store support claim. A sqlite WAL
@@ -281,7 +298,7 @@ tool — see "Known limits" for what that means in measured terms.
 - AST detectors find bug patterns, not logic errors. Logic bugs with
   no detector and no maintainer test close only at the weaker,
   labeled `issue_proven` level. Held-out maintainer tests are a wire
-  promise, not confinement — the frozen objects live in `.bugcheck`.
+  promise, not confinement — the frozen objects live in `.bugprova`.
 - Benchmark coverage is Python 3.12 only; of the registered sample,
   41 instances were env_invalid as run and pytest/requests are
   essentially unmeasured. SWE-bench is a public dataset, so

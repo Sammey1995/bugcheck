@@ -1,4 +1,4 @@
-# BugCheck — Phase 4 Samuel review bundle (2026-12-22)
+# Bugprova — Phase 4 Samuel review bundle (2026-12-22)
 
 **Status: nothing pushed, no tag, no commit.** The source tree has no
 `.git` directory; Phase 4 is Samuel's review, and this bundle is what
@@ -7,29 +7,29 @@ there is to review. Prepared after the faces-loader fix below.
 ## 1. The fix this round: faces adapter loader, installed layout
 
 Problem: the wheel installs the Operator adapter as the top-level
-sibling module `bugcheck_operator.py` beside `bugcheck_faces.py`, but
-`bugcheck_faces._load_adapter` only tried (a) an explicit path, (b)
-`$BUGCHECK_OPERATOR_ADAPTER`, (c) the source tree's
-`operator-port/bugcheck_operator.py`. An installed faces module with no
+sibling module `bugprova_operator.py` beside `bugprova_faces.py`, but
+`bugprova_faces._load_adapter` only tried (a) an explicit path, (b)
+`$BUGPROVA_OPERATOR_ADAPTER`, (c) the source tree's
+`operator-port/bugprova_operator.py`. An installed faces module with no
 env var set could not load its own tool table.
 
 Changes (detailed why-comments in code, per house rule):
 
-- `bugcheck_faces.py` — `_load_adapter` now tries, in order: explicit
-  argument, `$BUGCHECK_OPERATOR_ADAPTER`, **sibling
-  `bugcheck_operator.py` in the faces file's own directory**, then
-  `operator-port/bugcheck_operator.py`. The sibling outranks
+- `bugprova_faces.py` — `_load_adapter` now tries, in order: explicit
+  argument, `$BUGPROVA_OPERATOR_ADAPTER`, **sibling
+  `bugprova_operator.py` in the faces file's own directory**, then
+  `operator-port/bugprova_operator.py`. The sibling outranks
   operator-port/ because in an installed tree it IS the shipped
   adapter (byte-pinned to the operator-port source by the contract
   tests); in a source checkout no top-level adapter exists, so the
   candidate is inert there.
-- `operator-port/bugcheck_operator.py` — the same chain one link down:
-  `_core_path` now tries a same-directory `bugcheck.py` ahead of the
+- `operator-port/bugprova_operator.py` — the same chain one link down:
+  `_core_path` now tries a same-directory `bugprova.py` ahead of the
   parent directory. In the installed layout the core is the adapter's
   sibling and `parent.parent` is the site-packages parent, which holds
   no core; without this, an installed MCP server would start, list
   tools, and fail on first use. Source layout unchanged (no
-  `bugcheck.py` sits inside `operator-port/`).
+  `bugprova.py` sits inside `operator-port/`).
 - Tests: `tests/test_faces.py::AdapterLoaderLayout` (4 tests —
   installed sibling loads with the env var absent; operator-port still
   serves a source-shaped layout; env var still wins over the sibling;
@@ -51,26 +51,26 @@ Verification (source tree, this session):
 
 Built in-tree with the system setuptools (`pip wheel
 --no-build-isolation`, `setup.py sdist`). Wheel contents verified by
-listing: exactly the five modules (`bugcheck`, `bugcheck_faces`,
-`bugcheck_ingest`, `bugcheck_operator`, `bugcheck_sandbox`) — no
-`bugcheck_state`, both loader fixes present in the shipped copies.
+listing: exactly the five modules (`bugprova`, `bugprova_faces`,
+`bugprova_ingest`, `bugprova_operator`, `bugprova_sandbox`) — no
+`bugprova_state`, both loader fixes present in the shipped copies.
 sdist carries 53 entries per MANIFEST.in (docs, tests, operator-port,
 benchmark harness top level; scratch/evidence trees pruned).
 
 | Artifact | Bytes | SHA-256 |
 |---|---|---|
-| `dist/bugcheck-1.0.0-py3-none-any.whl` | 175,324 | `c39d600755df0e863e59870f82d9c55c83a0735906b5df9593772dfb6a7a36f4` |
-| `dist/bugcheck-1.0.0.tar.gz` | 408,093 | `2216593e58f05be62b447abd46a29a072a7bb2ea0bd8d976cf10cd305db35ff2` |
+| `dist/bugprova-1.0.0-py3-none-any.whl` | 175,324 | `c39d600755df0e863e59870f82d9c55c83a0735906b5df9593772dfb6a7a36f4` |
+| `dist/bugprova-1.0.0.tar.gz` | 408,093 | `2216593e58f05be62b447abd46a29a072a7bb2ea0bd8d976cf10cd305db35ff2` |
 
 Key source hashes:
 
 | File | SHA-256 |
 |---|---|
-| `bugcheck.py` | `0ad2309e1cafdc6a50495504f67ef63d5addaf256878b8e91526387dcb52230f` |
-| `bugcheck_faces.py` | `a3f69cf8a862c4f402d8295ae0563666b727a9eb91de89edcf1da65a921d6cd8` |
-| `bugcheck_ingest.py` | `46261fcb48487fef9b8bb668d4fa81da3d33e1506ea48f8890ec6d19393b6328` |
-| `bugcheck_sandbox.py` | `98fe7c12f5b28cc7152c77fa87c2b5764e9f3ac175dc7ebbe724044fdeb92123` |
-| `operator-port/bugcheck_operator.py` | `f317e2332f6df24f9056a0fb4842a7763b15aa9d904606b816a7c94dfe808dec` |
+| `bugprova.py` | `0ad2309e1cafdc6a50495504f67ef63d5addaf256878b8e91526387dcb52230f` |
+| `bugprova_faces.py` | `a3f69cf8a862c4f402d8295ae0563666b727a9eb91de89edcf1da65a921d6cd8` |
+| `bugprova_ingest.py` | `46261fcb48487fef9b8bb668d4fa81da3d33e1506ea48f8890ec6d19393b6328` |
+| `bugprova_sandbox.py` | `98fe7c12f5b28cc7152c77fa87c2b5764e9f3ac175dc7ebbe724044fdeb92123` |
+| `operator-port/bugprova_operator.py` | `f317e2332f6df24f9056a0fb4842a7763b15aa9d904606b816a7c94dfe808dec` |
 | `smoke_installed.py` | `344bdd293d425f91cd24a3aecbb137d71a7328ec983bd394a9a38478f51bc334` |
 | `pyproject.toml` | `e3e6ac8d099119a2d4101cbc873f8251e04306acf0cf8423d15a6ba9d1e23a97` |
 | `setup.py` | `a6453ac5d4b8a11d7f4e80c5f544a930afe738c230ff8017ab0d8373b119188b` |
@@ -78,9 +78,9 @@ Key source hashes:
 ## 3. Clean-venv smoke: NOT passed — blocked, needs Samuel's go-ahead
 
 The rebuilt wheel **did install** into a fresh venv (`pip install
---no-index --no-deps`, "Successfully installed bugcheck-1.0.0"), with
-`BUGCHECK_OPERATOR_ADAPTER`, `BUGCHECK_CORE` and
-`BUGCHECK_OPERATOR_CONFIG` all unset. The smoke script then stopped at
+--no-index --no-deps`, "Successfully installed bugprova-1.0.0"), with
+`BUGPROVA_OPERATOR_ADAPTER`, `BUGPROVA_CORE` and
+`BUGPROVA_OPERATOR_CONFIG` all unset. The smoke script then stopped at
 its own provenance check: I had placed the venv *inside* the directory
 the copied smoke script lives in, so the installed modules resolved
 under that directory and the script — correctly, by its rule — refused
@@ -109,10 +109,10 @@ matched, all expected — the core's scrubber pattern definitions, the
 ingest/adapter secret-class handling, and planted-secret test
 fixtures:
 
-- `bugcheck.py`
-- `bugcheck_ingest.py`
-- `operator-port/bugcheck_operator.py`
-- `tests/test_bugcheck.py`
+- `bugprova.py`
+- `bugprova_ingest.py`
+- `operator-port/bugprova_operator.py`
+- `tests/test_bugprova.py`
 - `tests/test_faces.py`
 - `tests/test_ingest.py`
 
@@ -123,8 +123,8 @@ No credential files, no `.env`, no key material in the shipped set.
 No git history exists in this tree, so this is a file-level account,
 not a `git diff --stat`:
 
-- `bugcheck_faces.py` — loader docstring + candidate list (+~20 lines)
-- `operator-port/bugcheck_operator.py` — `_core_path` docstring +
+- `bugprova_faces.py` — loader docstring + candidate list (+~20 lines)
+- `operator-port/bugprova_operator.py` — `_core_path` docstring +
   candidate list (+~15 lines)
 - `tests/test_faces.py` — +4 loader-layout tests, +`unittest.mock` import
 - `tests/test_contracts.py` — +2 core-layout tests, +imports
@@ -150,7 +150,7 @@ smoke sentence in §3 above.
 The working tree is a research tree, not a publish tree. Present and
 **not** deleted (no authorization, and several are evidence):
 
-- Generated: `build/`, `bugcheck.egg-info/`, `__pycache__/` dirs.
+- Generated: `build/`, `bugprova.egg-info/`, `__pycache__/` dirs.
 - 31 `*.bak-*` backup files beside sources.
 - Evidence/scratch trees (`benchmark/scratch-*`, `blind-eval/runs*`,
   `real-repo-run/*-copy*`, `antigravity-packet/`, `antigravity-output/`)

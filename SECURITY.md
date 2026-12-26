@@ -1,29 +1,29 @@
-# BugCheck — security model
+# Bugprova — security model
 
-BugCheck runs other people's code (test suites, reproductions) on
+Bugprova runs other people's code (test suites, reproductions) on
 purpose. This file states exactly what confines that code, what does
 not, and what a deployment must add. Anything not stated here as a
 guarantee is not one.
 
 > **DEFAULT = TIER 1 = NOT A SANDBOX.** Out of the box, code under
 > test runs as your user, unsandboxed, in a copied tree. The Tier-2
-> bubblewrap wrapper is **opt-in** (`BUGCHECK_SANDBOX=1`) and off by
+> bubblewrap wrapper is **opt-in** (`BUGPROVA_SANDBOX=1`) and off by
 > default, deliberately, so that a `PROVEN` stamp means the same thing
 > on every machine. If you run code you do not trust, either enable
-> Tier 2 and check the proof stamp says `os_sandbox`, or put BugCheck
+> Tier 2 and check the proof stamp says `os_sandbox`, or put Bugprova
 > itself inside a container / separate OS user. There is no third
 > option and no setting that changes this quietly.
 
 ## The one-paragraph version
 
-BugCheck's gates are **integrity checks, not a sandbox**. At the
+Bugprova's gates are **integrity checks, not a sandbox**. At the
 default tier, code under test runs as the invoking user, in an isolated
 *copy* of the tree, with an allow-listed environment — and can still
 write anywhere that user can write, read anything that user can read,
 and open sockets. Post-run detection notices writes to the canonical
 tree and refuses the proof; it does not prevent the write. Deployments
 that run untrusted code need the Tier-2 wrapper or an OS boundary
-around BugCheck itself.
+around Bugprova itself.
 
 ## Tiers, as stamped in every proof
 
@@ -40,15 +40,15 @@ around BugCheck itself.
   `.git`/venvs/`node_modules`, mutate-and-restore-identical, a
   same-size secret edit with a forged mtime, and a concurrent human
   edit (which reads the same as a mutation — refused, not resolved).
-- **Tier 2 — `os_sandbox` (opt-in, `BUGCHECK_SANDBOX=1`).** Gate runs
-  execute under bubblewrap (`bugcheck_sandbox.py`): network namespace
+- **Tier 2 — `os_sandbox` (opt-in, `BUGPROVA_SANDBOX=1`).** Gate runs
+  execute under bubblewrap (`bugprova_sandbox.py`): network namespace
   off, filesystem read-only except the isolated copy and the run's
-  temp dir, the canonical root re-bound read-only and its `.bugcheck`
+  temp dir, the canonical root re-bound read-only and its `.bugprova`
   store masked, so held-out material is unreadable and the real tree
   unwritable. A three-leg probe (executes / network really off /
   outside write does not land) must pass on the machine first; only
   then do proofs stamp `os_sandbox`. Where the probe fails, runs stay
-  Tier 1 and stamps say so. `BUGCHECK_SANDBOX=require` makes an
+  Tier 1 and stamps say so. `BUGPROVA_SANDBOX=require` makes an
   unavailable sandbox a named refusal instead of a Tier-1 run. Tier 2
   is never auto-detected, so a close means the same thing on every
   machine by default. Tier 2 confines writes, network and the store;
@@ -59,7 +59,7 @@ around BugCheck itself.
 
 Packets, indexes, refusals and close results never carry maintainer
 paths, commands, output or test names. But the frozen objects live in
-`.bugcheck/` inside the repo, and an agent with shell access to that
+`.bugprova/` inside the repo, and an agent with shell access to that
 repo can read them. A benchmark or deployment that needs real held-out
 keeps the store outside the agent's reach, or grades in its own tree.
 A `close()` over held-out tests is a bounded oracle query; that is a
@@ -72,7 +72,7 @@ stated choice, right for grading and false-rejection replay.
   or packetized, text or binary. Symlinks are never followed.
 - Everything else that enters a packet passes pattern-based scrubbing
   with a redaction count. Pattern-based means best-effort: a secret in
-  a shape no pattern names can pass. Do not point BugCheck at a repo
+  a shape no pattern names can pass. Do not point Bugprova at a repo
   whose non-secret-class files contain live credentials.
 - Issue text (human-file-issue) is scrubbed and capped before storage.
 
@@ -88,8 +88,8 @@ stated choice, right for grading and false-rejection replay.
 - Single-writer store lock; the CLI and the Operator adapter hold it.
   Direct Python API callers must hold `store_lock` themselves.
 - An LLM with unrestricted write access to the repo can rewrite the
-  store and its manifest together. Run BugCheck as a separate process
-  with `.bugcheck/` not writable by the model. The manifest is
+  store and its manifest together. Run Bugprova as a separate process
+  with `.bugprova/` not writable by the model. The manifest is
   recomputed at gate 3, which catches a store edited *without* its
   manifest — not both edited consistently.
 - Human-only operations (`human-override`, `human-reset`,
@@ -114,7 +114,7 @@ stated choice, right for grading and false-rejection replay.
 
 Scanning never executes repo code. Suites run only from a
 human-configured argv (no shell, timeouts, isolated copies) or a
-human-configured frozen script-suite list. BugCheck never runs a
+human-configured frozen script-suite list. Bugprova never runs a
 detector: Ruff/SARIF reports are human-supplied files, parsed as
 claims, and gate 6 for external rules requires a fresh human recheck
 bound to the flagged file's hash.

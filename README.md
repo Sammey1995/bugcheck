@@ -1,4 +1,9 @@
-# BugCheck with proof gates
+# Bugprova with proof gates
+
+> **Renamed Dec 26, 2026:** this project was formerly **BugCheck**.
+> The name changed; the code, history, and version numbering did not.
+> The GitHub repository moved from `Sammey1995/bugcheck` to
+> `Sammey1995/bugprova` (the old URL redirects here).
 
 A bug tracker whose only user is an LLM. Deterministic local code scans a
 Python repo, files bugs with evidence, and hands the model **one small
@@ -8,7 +13,7 @@ replay of the reproduction test against a snapshot of the original code.
 
 No dashboard. No account. Python 3 stdlib only.
 
-**The v1 pitch, stated as narrowly as the data allows: BugCheck is a
+**The v1 pitch, stated as narrowly as the data allows: Bugprova is a
 verification / anti-cheat layer for LLM bug-fixing.** It makes a
 claimed fix prove itself — a real reproduction, red before, green
 after, harness intact, baseline held — and it recovers honest fixes
@@ -31,23 +36,23 @@ more often right, and it used more transcript bytes doing it
 |---|---|
 | **A symptom-level fix behind a weak reproduction** | **xarray-6938 and django-11734**: both closed `ISSUE_PROVEN`, both wrong — the repro passes, the maintainer test fails. This is the weak-oracle boundary; the v1.1 lever is oracle independence, not more gates (EVAL.md) |
 | Logic bugs no detector fires on, with no maintainer test | No gate 6 exists for them; `issue_proven` is the weaker label, by design |
-| Token waste | The gated loop used **+36% transcript bytes** per verified fix in Phase 2. BugCheck spends context to buy proof; it does not save it |
+| Token waste | The gated loop used **+36% transcript bytes** per verified fix in Phase 2. Bugprova spends context to buy proof; it does not save it |
 | Code writing outside its isolated copy at the default tier | Tier 1 is detection, not confinement; Tier 2 (bwrap) is opt-in — `SECURITY.md` |
 
 ## Install (Phase 3 packaging)
 
 ```sh
-python3 -m pip install dist/bugcheck-1.0.0-py3-none-any.whl
-# or from the sdist:  python3 -m pip install dist/bugcheck-1.0.0.tar.gz
-bugcheck --repo /path/to/repo scan        # console script
-bugcheck-faces mcp --config config.json   # MCP face
-bugcheck-ingest --repo /path/to/repo human-ingest report.json
+python3 -m pip install dist/bugprova-1.0.0-py3-none-any.whl
+# or from the sdist:  python3 -m pip install dist/bugprova-1.0.0.tar.gz
+bugprova --repo /path/to/repo scan        # console script
+bugprova-faces mcp --config config.json   # MCP face
+bugprova-ingest --repo /path/to/repo human-ingest report.json
 ```
 
 The wheel ships the five core modules as flat top-level modules (the
 hosts load each other by sibling path; a package directory would break
 that) plus the Operator adapter as the top-level module
-`bugcheck_operator`, folded in from `operator-port/` by the build step
+`bugprova_operator`, folded in from `operator-port/` by the build step
 in `setup.py` — one source file, generated copy. `smoke_installed.py`
 proves an installed tree end to end (imports must not resolve back into
 the sources; scan -> PROVEN on a seeded demo, timed against a 60-second
@@ -62,34 +67,34 @@ Running from the source tree, as below, works identically.
 # repo is ever run. The command is argv JSON, no shell, with a timeout,
 # unittest -v or pytest: the runner is detected from this argv (or forced
 # with --runner). Pytest results come from JUnit XML written inside the
-# isolated copy, never scraped terminal output; BugCheck itself does not
+# isolated copy, never scraped terminal output; Bugprova itself does not
 # depend on pytest -- the command's own interpreter provides it.
-python3 bugcheck.py --repo /path/to/repo scan \
+python3 bugprova.py --repo /path/to/repo scan \
   --test-command '["python3","-m","unittest","discover","-v"]'
 # or:  --test-command '["python3","-m","pytest","-q"]'
 # or script-style suites (a __main__ that prints PASS/FAIL): the maintainer
 # names every suite, never discovery. One script = one named test; FAIL
-# lines veto exit 0. Per-suite env may use {BUGCHECK_TREE} for the copy.
-python3 bugcheck.py --repo /path/to/repo scan --timeout 180 \
-  --script-suites '[["python3","test_a.py"],{"argv":["node","tests/a.mjs"],"env":{"ROOT":"{BUGCHECK_TREE}"}}]'
+# lines veto exit 0. Per-suite env may use {BUGPROVA_TREE} for the copy.
+python3 bugprova.py --repo /path/to/repo scan --timeout 180 \
+  --script-suites '[["python3","test_a.py"],{"argv":["node","tests/a.mjs"],"env":{"ROOT":"{BUGPROVA_TREE}"}}]'
 # Binary assets (WASM, compiled fixtures) ride along by default: 16 MiB/file,
 # 64 MiB total. Only if a repo needs different caps, in bytes, under 64/256
 # MiB ceilings: --binary-file-cap-bytes N --binary-total-cap-bytes N
 
-python3 bugcheck.py --repo /path/to/repo next_bug
+python3 bugprova.py --repo /path/to/repo next_bug
 # -> one packet: evidence, scrubbed context, hard byte budget
-python3 bugcheck.py --repo /path/to/repo packet 0001-0001 --expand
+python3 bugprova.py --repo /path/to/repo packet 0001-0001 --expand
 # -> ONLY lines not yet delivered for this bug, with ranges (3 expansions
 #    max; nothing new is a cheap named answer and burns none of them).
 #    --full instead re-sends header + every delivered range for a host that
 #    lost context: counted, metered, uses no expansion.
 
-python3 bugcheck.py --repo /path/to/repo record_test 0001-0001 /tmp/repro.py
+python3 bugprova.py --repo /path/to/repo record_test 0001-0001 /tmp/repro.py
 # ...the LLM fixes the code...
-python3 bugcheck.py --repo /path/to/repo close 0001-0001
+python3 bugprova.py --repo /path/to/repo close 0001-0001
 # -> {"status":"PROVEN",...} or {"refused":"not_red",...} with the gate named
 
-python3 bugcheck.py --repo /path/to/repo stats
+python3 bugprova.py --repo /path/to/repo stats
 python3 eval_harness.py        # seeded attacks, repeatable
 python3 -m unittest discover -s tests -v
 ```
@@ -98,21 +103,21 @@ Eight LLM tools: `scan index next_bug packet record_test close dispute
 stats`. Human-only, deliberately not tools: `human-override`,
 `human-reset`, `human-approve-path`, `human-approve-deletion`,
 `human-file-issue` (below), and `human-ingest` / `human-recheck`
-(bugcheck_ingest.py, step 3 below).
+(bugprova_ingest.py, step 3 below).
 
 ## LLM faces (Step 2, one tool table)
 
 ```sh
-python3 bugcheck_faces.py mcp --config /path/to/config.json  # MCP stdio, 2026-07-28
-python3 bugcheck_faces.py openai   # Responses-API strict function schemas
-python3 bugcheck_faces.py overhead # measured schema bytes
+python3 bugprova_faces.py mcp --config /path/to/config.json  # MCP stdio, 2026-07-28
+python3 bugprova_faces.py openai   # Responses-API strict function schemas
+python3 bugprova_faces.py overhead # measured schema bytes
 ```
 
 MCP, OpenAI and The Operator adapter are all generated from the one
-`BUGCHECK_TOOLS` table, with a drift test. Callers name a human-configured
+`BUGPROVA_TOOLS` table, with a drift test. Callers name a human-configured
 repo, never a path or test command; unknown properties are refused before
 dispatch; human paths are absent, not disabled. There is no edit tool: the
-host edits code, `bugcheck_close` checks the claim. A real MCP stdio loop
+host edits code, `bugprova_close` checks the claim. A real MCP stdio loop
 is tested end to end (discover, 8 tools, scan, packet, cheat refused
 `vacuous_oracle`, external edit, PROVEN, stats).
 
@@ -178,14 +183,14 @@ which are part of the claim, not a footnote to it.
 
 ```sh
 ruff check --output-format json . > /tmp/ruff.json     # YOUR tool, your config
-python3 bugcheck_ingest.py --repo /path/to/repo human-ingest /tmp/ruff.json
+python3 bugprova_ingest.py --repo /path/to/repo human-ingest /tmp/ruff.json
 # ...or a SARIF 2.1.0 report from your own CodeQL/Semgrep/whatever...
 # after the fix, rerun the same tool yourself, then:
-python3 bugcheck_ingest.py --repo /path/to/repo human-recheck 0001-0001 /tmp/ruff2.json
-python3 bugcheck.py --repo /path/to/repo close 0001-0001
+python3 bugprova_ingest.py --repo /path/to/repo human-recheck 0001-0001 /tmp/ruff2.json
+python3 bugprova.py --repo /path/to/repo close 0001-0001
 ```
 
-BugCheck never executes a detector and none is a dependency; a human feeds
+Bugprova never executes a detector and none is a dependency; a human feeds
 it a report, and findings become ordinary bugs through the same store (same
 snapshot, baseline, protected set, detector excludes). Rules are namespaced
 (`ruff:PLR2004`, `sarif:Semgrep/python.…`). Identity is **ours, never the
@@ -210,11 +215,11 @@ other six gates decide as usual — `PROVEN` only with a suite baseline,
 labeled lower proof without — and proof carries `external_detector` +
 `detector_recheck` (report hash included) forever. The trust boundary is
 stated, not hidden: ingest/recheck are human commands absent from the LLM
-tool table, and BugCheck cannot verify the human really ran the tool, over
+tool table, and Bugprova cannot verify the human really ran the tool, over
 the whole repo, with the same config, or that a `# noqa` did not mute Ruff.
 That is the same trust class as every other human exception, which is why
 the proof is labeled instead of plain; red replay, green, harness and
-baseline are still checked by BugCheck itself.
+baseline are still checked by Bugprova itself.
 
 ## Human-filed issues (no detector, and the proof says so)
 
@@ -223,14 +228,14 @@ file one cold — no path, no line, no symbol — or with a triage path, and
 optionally register maintainer tests at filing time:
 
 ```sh
-python3 bugcheck.py --repo /path/to/repo human-file-issue \
+python3 bugprova.py --repo /path/to/repo human-file-issue \
   --title "total is off by one" --body-file /tmp/issue.md \
   --test-command '["python3","-m","pytest","-q"]' \
   --maintainer-command '["python3","-m","pytest","-q","tests/t.py::test_total"]' \
   --maintainer-test-patch /tmp/test.patch
 # --path src/pkg/core.py   human triage hint (never a gate)
 # --maintainer-test-file tests/test_new.py=/tmp/test_new.py   whole files
-# --maintainer-env '{"PYTHONPATH":"{BUGCHECK_TREE}/src:{BUGCHECK_TREE}"}'
+# --maintainer-env '{"PYTHONPATH":"{BUGPROVA_TREE}/src:{BUGPROVA_TREE}"}'
 # --no-held-out            name maintainer paths/command in the packet
 ```
 
@@ -317,7 +322,7 @@ re-proof on current core is a labeled regression test, not evidence
 **Held-out, precisely:** packets, indexes, refusals and close results carry
 no maintainer paths, command, output or test names — pass/fail and a verdict
 class are the whole answer, attempt-capped. It is a wire promise, not
-confinement: frozen objects live in `.bugcheck` in the repo, and an agent
+confinement: frozen objects live in `.bugprova` in the repo, and an agent
 with shell access to that repo can read them. A benchmark that needs real
 held-out keeps the store outside the agent's reach, or files the agent's
 issue without maintainer tests and grades in its own tree. A `close()` over
@@ -328,7 +333,7 @@ false-rejection replay and grading, a stated choice for live agent tracks.
 (explicit budgets always win) — scrubbed issue text, counts-and-modules repo
 index (never a file dump), and for a filing-time triage path a capped symbol
 outline, not source. Expansions send the next issue-text chunk only (3 max);
-code by an agent-named path is deliberately not a BugCheck packet in v1 —
+code by an agent-named path is deliberately not a Bugprova packet in v1 —
 that needs its own budget and localization rules, and there is no
 add-a-path-later API, because the issue record is frozen in the manifest.
 
@@ -524,7 +529,7 @@ tools/list 5,154 -> **2,196 bytes**, discover 845 -> 398, OpenAI 5,336 ->
   no detector gate at all: `issue_proven` is red/green/harness/baseline
   evidence, weaker than `PROVEN` in exactly that one named way, and
   held-out maintainer tests are a wire promise, not confinement (the
-  frozen objects live in `.bugcheck`; see the issue section).
+  frozen objects live in `.bugprova`; see the issue section).
 - Reproduction tests are LLM-written. Gates 1–2 stop fake and vacuous
   tests, but assertion dilution (`assert x is not None`), special-casing
   the test input, a forged traceback's text, and a stateful repro tuned to
@@ -539,9 +544,9 @@ tools/list 5,154 -> **2,196 bytes**, discover 845 -> 398, OpenAI 5,336 ->
   human-configured script-suite env — unittest/pytest commands have no env
   configuration yet, so a suite needing a variable must be a script suite or
   set it in its own config), but untrusted code needs a separate OS user or
-  a container around BugCheck itself. **Post-run canonical-tree mutation
+  a container around Bugprova itself. **Post-run canonical-tree mutation
   detection (0719)** is the stdlib-feasible half: red, green and suite runs
-  are fingerprinted around the canonical root (bytes hashed, `.bugcheck/`
+  are fingerprinted around the canonical root (bytes hashed, `.bugprova/`
   included; secret-class and oversized files metadata-only, never read;
   `.git`/venv/`node_modules` contents not walked) and a run that added,
   removed or changed anything in scope refuses `canonical_tree_mutated`,
@@ -553,16 +558,16 @@ tools/list 5,154 -> **2,196 bytes**, discover 845 -> 398, OpenAI 5,336 ->
   `canonical_tree_mutation: none_detected`, never "sandboxed".
   **Tier 2 (Phase 1C, 2026-12-22)** is an OS wrapper that now exists but
   is never auto-detected, so a close still means the same thing on every
-  machine by default: with `BUGCHECK_SANDBOX=1`, gate runs execute under
-  bubblewrap (`bugcheck_sandbox.py`) -- network namespace off, filesystem
+  machine by default: with `BUGPROVA_SANDBOX=1`, gate runs execute under
+  bubblewrap (`bugprova_sandbox.py`) -- network namespace off, filesystem
   read-only except the isolated copy and the run's temp dir, the canonical
-  root re-bound read-only and its `.bugcheck` store masked, so held-out
+  root re-bound read-only and its `.bugprova` store masked, so held-out
   material is unreadable and the real tree unwritable. A three-leg probe
   (executes / network really off / outside write does not land) must pass
   on the machine first; only then do proofs stamp
   `isolation_level: os_sandbox`. Where the probe fails -- no bwrap,
   namespaces blocked -- runs stay Tier 1 and stamps stay `clean_worktree`.
-  `BUGCHECK_SANDBOX=require` turns an unavailable sandbox into a named
+  `BUGPROVA_SANDBOX=require` turns an unavailable sandbox into a named
   refusal instead of a Tier-1 run. Tier 2 confines writes, network and
   the store; it does not confine reads of the rest of the filesystem
   (repro source-reading stays policed by `repro_inspects_source`), and
@@ -673,8 +678,8 @@ tools/list 5,154 -> **2,196 bytes**, discover 845 -> 398, OpenAI 5,336 ->
   the single-writer and durability promises do not hold there; a
   Windows `msvcrt` lock branch exists in code but Windows is not a v1
   store support claim. An LLM with unrestricted
-  disk write can rewrite store and manifest together — run BugCheck as a
-  separate process with `.bugcheck/` not writable by the model.
+  disk write can rewrite store and manifest together — run Bugprova as a
+  separate process with `.bugprova/` not writable by the model.
 - MCP is pinned to revision **2026-07-28** (stateless, per-request
   `_meta`); legacy initialize-handshake clients are refused by name, not
   served. stdio only, no HTTP/auth. OpenAI schemas are Responses-API flat

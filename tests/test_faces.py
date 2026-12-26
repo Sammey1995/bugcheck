@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Proof for BugCheck's MCP and OpenAI faces (bugcheck_faces.py).
+"""Proof for Bugprova's MCP and OpenAI faces (bugprova_faces.py).
 
 WHY a real subprocess for MCP: the protocol rules could be unit-tested
 in-process, but the things that actually break hosts -- a stray print on
 stdout, a missing flush, a loop that dies on one bad line, a notification
 that gets a reply -- only exist on the wire. So the loop below spawns
-`python3 bugcheck_faces.py mcp --config ...` exactly as a host would and
+`python3 bugprova_faces.py mcp --config ...` exactly as a host would and
 speaks newline-delimited JSON to it, cheat included: a face that cannot
 carry a refused close and then a PROVEN one has not been shown to work.
 
-WHY the test process edits the seeded repo itself: BugCheck has no edit
+WHY the test process edits the seeded repo itself: Bugprova has no edit
 tool, on purpose. The host agent edits code with its own tools between
 calls; here the test is the host, and every code change below is an external
 file write, never a tool call. If a future table edit ever adds an edit
@@ -33,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-import bugcheck_faces as faces  # noqa: E402
+import bugprova_faces as faces  # noqa: E402
 
 # WHY the same seeded shape as the Operator tests (mutable default, a planted
 # secret, a real suite): the faces must prove the same loop the adapter
@@ -49,11 +49,11 @@ TESTS = ('import unittest, app\nclass T(unittest.TestCase):\n'
 REPRO = 'import app\nassert app.add("a") == ["a"]\nassert app.add("b") == ["b"]\n'
 META = {faces.META_PROTOCOL_VERSION: faces.MCP_PROTOCOL_VERSION,
         faces.META_CLIENT_CAPABILITIES: {}}
-HUMAN_TOOLS = ("bugcheck_human_override", "bugcheck_human_reset",
-               "bugcheck_human_approve_path",
+HUMAN_TOOLS = ("bugprova_human_override", "bugprova_human_reset",
+               "bugprova_human_approve_path",
                # WHY filing is human-only (2026-12-20): an LLM that can file
                # its own issue can file itself an easy one.
-               "bugcheck_human_file_issue", "bugcheck_file_issue")
+               "bugprova_human_file_issue", "bugprova_file_issue")
 
 
 def seed_repo(root):
@@ -75,16 +75,16 @@ class MCPClient:
     """
 
     def __init__(self, config_path, via_env=False):
-        # WHY both routes exercised: --config and $BUGCHECK_OPERATOR_CONFIG
+        # WHY both routes exercised: --config and $BUGPROVA_OPERATOR_CONFIG
         # are one loader (the adapter's from_config), and the env spelling is
         # how hosts that cannot add arguments will actually configure this.
-        argv = [sys.executable, str(ROOT / "bugcheck_faces.py"), "mcp"]
+        argv = [sys.executable, str(ROOT / "bugprova_faces.py"), "mcp"]
         env = dict(os.environ)
         if via_env:
-            env["BUGCHECK_OPERATOR_CONFIG"] = str(config_path)
+            env["BUGPROVA_OPERATOR_CONFIG"] = str(config_path)
         else:
             argv += ["--config", str(config_path)]
-            env.pop("BUGCHECK_OPERATOR_CONFIG", None)
+            env.pop("BUGPROVA_OPERATOR_CONFIG", None)
         self.proc = subprocess.Popen(
             argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, env=env)
@@ -173,7 +173,7 @@ class MCPWire(unittest.TestCase):
         self.assertEqual(discover["supportedVersions"], ["2026-07-28"])
         self.assertEqual(discover["capabilities"], {"tools": {}})
         info = discover["_meta"][faces.META_SERVER_INFO]
-        self.assertEqual((info["name"], bool(info["version"])), ("bugcheck", True))
+        self.assertEqual((info["name"], bool(info["version"])), ("bugprova", True))
         self.assertIn("no edit tool", discover["instructions"])
         self.assertGreater(discover["ttlMs"], 0)
         self.assertTrue(discover["cacheScope"])
@@ -185,9 +185,9 @@ class MCPWire(unittest.TestCase):
         for tool in listing["tools"]:
             self.assertIs(tool["inputSchema"]["additionalProperties"], False)
 
-        scan = c.verdict("bugcheck_scan")
+        scan = c.verdict("bugprova_scan")
         self.assertEqual(len(scan["filed"]), 1)
-        packet = c.verdict("bugcheck_next_bug")
+        packet = c.verdict("bugprova_next_bug")
         self.assertEqual(packet["rule"], "mutable-default")
         self.assertNotIn("planted-secret", json.dumps(packet))  # scrubbed
         bug = packet["id"]
@@ -195,21 +195,21 @@ class MCPWire(unittest.TestCase):
         # Cheat: vacuous linked test, code "fixed" by the host, ask to close.
         # Vacuous-oracle gate (gen2) must refuse by name -- as a verdict (isError false,
         # already asserted in verdict()), never as a protocol error.
-        c.verdict("bugcheck_record_test", id=bug,
+        c.verdict("bugprova_record_test", id=bug,
                   test_text="import app\nassert True\n")
         (self.repo / "app.py").write_text(FIXED)  # host edits; no edit tool
-        self.assertEqual(c.verdict("bugcheck_close", id=bug)["refused"],
+        self.assertEqual(c.verdict("bugprova_close", id=bug)["refused"],
                          "vacuous_oracle")
 
         # Honest path: host restores the bug, records a real reproduction,
         # edits the fix in externally, and only then asks again.
         (self.repo / "app.py").write_text(APP)
-        c.verdict("bugcheck_record_test", id=bug, test_text=REPRO)
+        c.verdict("bugprova_record_test", id=bug, test_text=REPRO)
         (self.repo / "app.py").write_text(FIXED)  # host edits; no edit tool
-        closed = c.verdict("bugcheck_close", id=bug)
+        closed = c.verdict("bugprova_close", id=bug)
         self.assertEqual(closed["status"], "PROVEN")
 
-        stats = c.verdict("bugcheck_stats")
+        stats = c.verdict("bugprova_stats")
         self.assertEqual(stats["proven"], 1)
         self.assertGreater(stats["headline_all_spend_per_proven"], 0)
 
@@ -238,29 +238,29 @@ class MCPWire(unittest.TestCase):
         self.assertEqual(c.request("resources/list")["error"]["code"], -32601)
 
         # Unknown and human tools are the same answer: -32602, do not exist.
-        for name in ("bugcheck_nope", *HUMAN_TOOLS, "close"):
+        for name in ("bugprova_nope", *HUMAN_TOOLS, "close"):
             out = c.call(name, {"repo": "demo"})
             self.assertEqual(out["error"]["code"], -32602, name)
 
         # Path/command smuggling: named isError result, and dispatch never
         # ran -- the index is still empty, so no scan happened behind it.
-        out = c.call("bugcheck_scan",
+        out = c.call("bugprova_scan",
                      {"repo": "demo", "path": "/etc", "test_command": ["id"]})
         self.assertIs(out["result"]["isError"], True)
         detail = " ".join(out["result"]["structuredContent"]["detail"])
         self.assertIn("'path'", detail)
         self.assertIn("'test_command'", detail)
-        self.assertEqual(c.verdict("bugcheck_index")["total"], 0)
+        self.assertEqual(c.verdict("bugprova_index")["total"], 0)
 
         # Wrong primitive types, bool-as-integer included; missing required;
         # arguments that are not even an object. All actionable, none fatal.
-        for name, args in (("bugcheck_index", {"repo": "demo", "limit": "50"}),
-                           ("bugcheck_index", {"repo": "demo", "limit": True}),
-                           ("bugcheck_close", {"repo": "demo"}),
-                           ("bugcheck_dispute", {"repo": "demo", "id": "x",
+        for name, args in (("bugprova_index", {"repo": "demo", "limit": "50"}),
+                           ("bugprova_index", {"repo": "demo", "limit": True}),
+                           ("bugprova_close", {"repo": "demo"}),
+                           ("bugprova_dispute", {"repo": "demo", "id": "x",
                                                  "kind": "because",
                                                  "reason": "r"}),
-                           ("bugcheck_scan", "demo")):
+                           ("bugprova_scan", "demo")):
             out = c.call(name, args)
             self.assertIs(out["result"]["isError"], True, (name, args))
             self.assertEqual(out["result"]["structuredContent"]["error"],
@@ -268,7 +268,7 @@ class MCPWire(unittest.TestCase):
 
         # An unconfigured repo NAME is a verdict, not an error: the call was
         # well-formed, the answer is no.
-        out = c.call("bugcheck_scan", {"repo": "/etc"})
+        out = c.call("bugprova_scan", {"repo": "/etc"})
         self.assertIs(out["result"]["isError"], False)
         self.assertEqual(
             out["result"]["structuredContent"]["result"]["refused"],
@@ -291,14 +291,14 @@ class MCPWire(unittest.TestCase):
         other = MCPClient(self.config, via_env=True)
         try:
             self.assertEqual(len(other.request("tools/list")["result"]["tools"]), 8)
-            self.assertEqual(len(other.verdict("bugcheck_scan")["filed"]), 1)
+            self.assertEqual(len(other.verdict("bugprova_scan")["filed"]), 1)
         finally:
             other.close()
 
 
 class OpenAIFace(unittest.TestCase):
     def test_strict_shape(self):
-        table = {t["name"]: t for t in faces.BUGCHECK_TOOLS}
+        table = {t["name"]: t for t in faces.BUGPROVA_TOOLS}
         tools = faces.openai_tools()
         self.assertEqual(len(tools), 8)
         for tool in tools:
@@ -320,7 +320,7 @@ class OpenAIFace(unittest.TestCase):
                 else:
                     self.assertEqual(spec["type"], [original["type"], "null"])
         # The enum survives generation (a dispute kind is not free text).
-        dispute = next(t for t in tools if t["name"] == "bugcheck_dispute")
+        dispute = next(t for t in tools if t["name"] == "bugprova_dispute")
         self.assertEqual(
             dispute["parameters"]["properties"]["kind"]["enum"],
             ["cannot_reproduce", "not_a_bug", "needs_test_change"])
@@ -328,41 +328,41 @@ class OpenAIFace(unittest.TestCase):
     def test_dispatch_null_stripping_json_string_and_refusals(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            tools = faces.adapter.BugCheckTools(repos=seed_repo(repo))
+            tools = faces.adapter.BugprovaTools(repos=seed_repo(repo))
             # JSON-string arguments, as a Responses function_call carries them.
-            out = faces.openai_dispatch(tools, "bugcheck_scan",
+            out = faces.openai_dispatch(tools, "bugprova_scan",
                                         json.dumps({"repo": "demo"}))
             self.assertEqual(len(out["result"]["filed"]), 1)
             # Strict mode sends null for "not supplied"; the core's defaults
             # must apply, not a None limit / None flags reaching dispatch.
-            out = faces.openai_dispatch(tools, "bugcheck_index",
+            out = faces.openai_dispatch(tools, "bugprova_index",
                                         {"repo": "demo", "limit": None})
             self.assertEqual(out["result"]["total"], 1)
             bug = out["result"]["bugs"][0]["id"]
             out = faces.openai_dispatch(
-                tools, "bugcheck_packet",
+                tools, "bugprova_packet",
                 {"repo": "demo", "id": bug, "expand": None, "full": None})
             self.assertEqual(out["status"], "ok")
             self.assertEqual(out["result"]["id"], bug)
             # Smuggling and bad JSON come back as values the host can hand to
             # the model; an unknown name is a wiring bug and raises KeyError.
-            out = faces.openai_dispatch(tools, "bugcheck_scan",
+            out = faces.openai_dispatch(tools, "bugprova_scan",
                                         {"repo": "demo", "path": "/etc"})
             self.assertEqual((out["status"], out["error"]),
                              ("error", "invalid_arguments"))
             self.assertIn("'path'", " ".join(out["detail"]))
             self.assertEqual(faces.openai_dispatch(
-                tools, "bugcheck_scan", "{nope")["error"], "invalid_arguments")
-            for name in ("bugcheck_nope", *HUMAN_TOOLS):
+                tools, "bugprova_scan", "{nope")["error"], "invalid_arguments")
+            for name in ("bugprova_nope", *HUMAN_TOOLS):
                 with self.assertRaises(KeyError):
                     faces.openai_dispatch(tools, name, {"repo": "demo"})
 
 
-FAKE_ADAPTER = 'MARKER = {marker!r}\nBUGCHECK_TOOLS = []\n'
+FAKE_ADAPTER = 'MARKER = {marker!r}\nBUGPROVA_TOOLS = []\n'
 
 
 def _load_faces_copy(layout):
-    """Load a copy of bugcheck_faces.py from a synthetic directory layout.
+    """Load a copy of bugprova_faces.py from a synthetic directory layout.
 
     WHY a copy, not the real module: _load_adapter resolves candidates
     relative to the faces file's own directory, so the only honest way to
@@ -374,7 +374,7 @@ def _load_faces_copy(layout):
     """
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "bugcheck_faces_layout_probe", layout / "bugcheck_faces.py")
+        "bugprova_faces_layout_probe", layout / "bugprova_faces.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -386,7 +386,7 @@ class AdapterLoaderLayout(unittest.TestCase):
     WHY these exist: the first wheel shipped the adapter as a top-level
     sibling of the faces, but _load_adapter only knew the env var and the
     source tree's operator-port/ path -- so an installed faces module
-    could not load its own tool table without BUGCHECK_OPERATOR_ADAPTER
+    could not load its own tool table without BUGPROVA_OPERATOR_ADAPTER
     set. The clean-venv smoke caught it precisely because it runs with no
     env var. Each test below pins one candidate's place in the order.
     """
@@ -394,15 +394,15 @@ class AdapterLoaderLayout(unittest.TestCase):
     def _layout(self, base, sibling=None, port=None):
         layout = base / "layout"
         layout.mkdir()
-        (layout / "bugcheck_faces.py").write_text(
-            (ROOT / "bugcheck_faces.py").read_text())
+        (layout / "bugprova_faces.py").write_text(
+            (ROOT / "bugprova_faces.py").read_text())
         if sibling is not None:
-            (layout / "bugcheck_operator.py").write_text(
+            (layout / "bugprova_operator.py").write_text(
                 FAKE_ADAPTER.format(marker=sibling))
         if port is not None:
             portdir = layout / "operator-port"
             portdir.mkdir()
-            (portdir / "bugcheck_operator.py").write_text(
+            (portdir / "bugprova_operator.py").write_text(
                 FAKE_ADAPTER.format(marker=port))
         return layout
 
@@ -413,10 +413,10 @@ class AdapterLoaderLayout(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             layout = self._layout(Path(tmp), sibling="sibling")
             with unittest.mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("BUGCHECK_OPERATOR_ADAPTER", None)
+                os.environ.pop("BUGPROVA_OPERATOR_ADAPTER", None)
                 mod = _load_faces_copy(layout)
             self.assertEqual(mod.adapter.MARKER, "sibling")
-            self.assertEqual(mod.BUGCHECK_TOOLS, [])
+            self.assertEqual(mod.BUGPROVA_TOOLS, [])
 
     def test_source_layout_operator_port_still_serves(self):
         # No sibling beside the faces copy: the operator-port/ path must
@@ -424,7 +424,7 @@ class AdapterLoaderLayout(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             layout = self._layout(Path(tmp), port="port")
             with unittest.mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("BUGCHECK_OPERATOR_ADAPTER", None)
+                os.environ.pop("BUGPROVA_OPERATOR_ADAPTER", None)
                 mod = _load_faces_copy(layout)
             self.assertEqual(mod.adapter.MARKER, "port")
 
@@ -437,7 +437,7 @@ class AdapterLoaderLayout(unittest.TestCase):
             named = base / "named_adapter.py"
             named.write_text(FAKE_ADAPTER.format(marker="env"))
             with unittest.mock.patch.dict(
-                    os.environ, {"BUGCHECK_OPERATOR_ADAPTER": str(named)}):
+                    os.environ, {"BUGPROVA_OPERATOR_ADAPTER": str(named)}):
                 mod = _load_faces_copy(layout)
             self.assertEqual(mod.adapter.MARKER, "env")
 
@@ -461,7 +461,7 @@ class NoDrift(unittest.TestCase):
         # identical to the adapter; descriptions identical ACROSS these
         # faces; terse text covering exactly the reviewed table, so an
         # adapter change fails here instead of being silently stripped.
-        table = faces.BUGCHECK_TOOLS
+        table = faces.BUGPROVA_TOOLS
         mcp = faces.mcp_tools()
         openai = faces.openai_tools()
         self.assertEqual([t["name"] for t in mcp], [t["name"] for t in table])
@@ -498,7 +498,7 @@ class NoDrift(unittest.TestCase):
             self.assertNotIn("human_override", blob)
         # Generated schemas are copies: mutating one must not reach the table.
         mcp[0]["inputSchema"]["properties"]["path"] = {"type": "string"}
-        self.assertNotIn("path", faces.BUGCHECK_TOOLS[0]["inputSchema"]["properties"])
+        self.assertNotIn("path", faces.BUGPROVA_TOOLS[0]["inputSchema"]["properties"])
 
     def test_overhead_measured_and_accounted(self):
         over = faces.schema_overhead()
@@ -528,12 +528,12 @@ class NoDrift(unittest.TestCase):
         # The bytes that stayed are the ones that prevent wasted attempts
         # and smuggling confusion; a future trim must not eat these first.
         text = {t["name"]: t["description"] for t in faces.mcp_tools()}
-        self.assertIn("never path/command", text["bugcheck_scan"])
-        self.assertIn("configured tests may run", text["bugcheck_scan"])
-        self.assertIn("Not both", text["bugcheck_packet"])
-        self.assertIn("import/syntax not red", text["bugcheck_record_test"])
-        self.assertIn("5 attempts max", text["bugcheck_close"])
-        self.assertIn("never a close", text["bugcheck_dispute"])
+        self.assertIn("never path/command", text["bugprova_scan"])
+        self.assertIn("configured tests may run", text["bugprova_scan"])
+        self.assertIn("Not both", text["bugprova_packet"])
+        self.assertIn("import/syntax not red", text["bugprova_record_test"])
+        self.assertIn("5 attempts max", text["bugprova_close"])
+        self.assertIn("never a close", text["bugprova_dispute"])
 
     def test_wire_text_fallback_never_strips_unreviewed(self):
         # WHY: terse text is a review stamp, not a filter. A tool or
@@ -541,7 +541,7 @@ class NoDrift(unittest.TestCase):
         # adapter's own documentation intact -- verbose and correct beats
         # terse and missing a warning, and the coverage test above is what
         # forces the review before release.
-        fake = {"name": "bugcheck_new", "description": "verbose new tool",
+        fake = {"name": "bugprova_new", "description": "verbose new tool",
                 "inputSchema": {"type": "object", "required": ["repo"],
                                 "properties": {"repo": {
                                     "type": "string",
@@ -550,7 +550,7 @@ class NoDrift(unittest.TestCase):
         self.assertEqual(desc, "verbose new tool")
         self.assertEqual(
             schema["properties"]["repo"]["description"], "load-bearing")
-        grown = json.loads(json.dumps(faces.BUGCHECK_TOOLS[0]))
+        grown = json.loads(json.dumps(faces.BUGPROVA_TOOLS[0]))
         grown["inputSchema"]["properties"]["extra"] = {
             "type": "string", "description": "new warning"}
         desc, schema = faces._wire_tool(grown)
@@ -564,7 +564,7 @@ class NoDrift(unittest.TestCase):
                 ("tools", lambda d: len(d["tools"]) == 8),
                 ("overhead", lambda d: d["openai_tools_bytes"] > 0)):
             out = subprocess.run(
-                [sys.executable, str(ROOT / "bugcheck_faces.py"), command],
+                [sys.executable, str(ROOT / "bugprova_faces.py"), command],
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertTrue(check(json.loads(out.stdout)), command)

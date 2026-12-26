@@ -198,7 +198,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # WHY: the real core, imported, never copied
 sys.path.insert(0, str(HERE))         # WHY: bench.py's ids/wilson/checkout logic
 import bench  # noqa: E402
-import bugcheck as bc  # noqa: E402
+import bugprova as bc  # noqa: E402
 
 # WHY hardcoded, not manifest-trusted: these 8 taught core its helper rule
 # (fix-it 0794-0001); a manifest typo must not be able to put them back into
@@ -986,7 +986,7 @@ def scrubbed_copy(src, dest):
         for n in names:
             p = Path(dirpath) / n
             rel = p.relative_to(src).as_posix()
-            if n in (".git", ".bugcheck", "__pycache__", ".pytest_cache") or n.endswith(".pyc"):
+            if n in (".git", ".bugprova", "__pycache__", ".pytest_cache") or n.endswith(".pyc"):
                 out.append(n)
             elif bc.secret_class(rel):
                 skipped_secret.append(rel); out.append(n)
@@ -1009,21 +1009,21 @@ def test_env(tree, spec_env, pythonpath, scratch_tmp):
     env.update(PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1",
                PYTHONHASHSEED="0", MPLBACKEND="Agg", PYTHONPATH=pp,
                TMPDIR=str(scratch_tmp), TEMP=str(scratch_tmp), TMP=str(scratch_tmp))
-    env.update({k: str(v).replace("{BUGCHECK_TREE}", str(tree))
+    env.update({k: str(v).replace("{BUGPROVA_TREE}", str(tree))
                 for k, v in (spec_env.get("env") or {}).items()})
     return env
 
 
 def human_env(spec_env, pythonpath):
-    """Env configured at filing; {BUGCHECK_TREE} is core's isolated copy.
+    """Env configured at filing; {BUGPROVA_TREE} is core's isolated copy.
 
     WHY PYTHONPATH always explicit, even for flat layouts: the tree under
     test must shadow any installed copy of the same package in the venv --
     an installed copy is a different program (run_core_pilot.py).
     """
     env = {"MPLBACKEND": "Agg", "PYTHONHASHSEED": "0",
-           "PYTHONPATH": ":".join("{BUGCHECK_TREE}" if p == "."
-                                  else "{BUGCHECK_TREE}/" + p for p in pythonpath)}
+           "PYTHONPATH": ":".join("{BUGPROVA_TREE}" if p == "."
+                                  else "{BUGPROVA_TREE}/" + p for p in pythonpath)}
     env.update({k: str(v) for k, v in (spec_env.get("env") or {}).items()})
     return env
 
@@ -1343,7 +1343,7 @@ def plan_tests(kind, oracle, base_copy, overlay_base, python, pargs, e, pp, tmp,
 # killed mid-run -- a broken environment wearing a finished one's name.
 # Per-instance that poisoned one row; shared per spec it would poison a
 # whole era group, which is why sharing and the marker land together.
-VENV_COMPLETE = ".bugcheck-venv-complete.json"
+VENV_COMPLETE = ".bugprova-venv-complete.json"
 
 
 def venv_digest(python, venv_spec):
@@ -1668,7 +1668,7 @@ def run_instance(spec, manifest, scratch, fetch_missing=False):
                            spec["checkout_source"])
             try:
                 shutil.copytree(src, tree, ignore=shutil.ignore_patterns(
-                    ".bugcheck", "__pycache__", ".pytest_cache"))
+                    ".bugprova", "__pycache__", ".pytest_cache"))
             except Exception as ex:
                 raise EnvInvalid("checkout", f"checkout_source copy failed: {ex}")
             res["checkout"] = f"copied depth-1 tree from {src} (tracked reset)"
@@ -1700,7 +1700,7 @@ def run_instance(spec, manifest, scratch, fetch_missing=False):
         scrubbed_copy(tree, overlay_fixed)
         res["secret_class_excluded"] = secret_paths
         res["grader_copy_skipped"] = skipped
-        res["grader_copy_note"] = ("no .git/.bugcheck/secret-class/symlinks, mirroring core "
+        res["grader_copy_note"] = ("no .git/.bugprova/secret-class/symlinks, mirroring core "
                                    "isolation; core also caps snapshot size/binaries, this "
                                    "copy does not")
         try:
@@ -2104,7 +2104,7 @@ def main(argv=None):
         "primaries_missing": [i["instance_id"] for i in manifest["instances"]
                               if i.get("role", "primary") == "primary"
                               and i["instance_id"] in missing],
-        "held_out": "wire promise, not confinement (.bugcheck readable in scratch); "
+        "held_out": "wire promise, not confinement (.bugprova readable in scratch); "
                     "no agent here -- gold patch applied by the grader",
         "scope": "pytest nodeids + django (own runtests.py, core unittest route) + "
                  "sympy (AST-mapped nodeids under pytest); repo imported from the "

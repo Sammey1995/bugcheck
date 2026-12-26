@@ -7,7 +7,7 @@ or read the store -- and each of those is a behaviour of the wrapped
 process, provable only by letting it try. A test that inspected the
 bwrap argv would pass on a machine where namespaces are blocked and
 nothing is confined at all, which is the exact lie the probe in
-bugcheck_sandbox exists to prevent. Every confinement test here is
+bugprova_sandbox exists to prevent. Every confinement test here is
 therefore skipped, loudly, when the probe says this machine cannot
 sandbox -- never faked green.
 
@@ -20,24 +20,24 @@ worse than no sandbox.
 import os, subprocess, sys, sysconfig, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
-import bugcheck as bc
+import bugprova as bc
 import eval_harness
 
 
 def sb():
-    # WHY through the core's loader: the core loads bugcheck_sandbox by
+    # WHY through the core's loader: the core loads bugprova_sandbox by
     # sibling path (hosts load the core by path too), so the module
     # instance the core stamps from is not the one a plain import here
     # would get. Tests must drive the instance the product uses.
     m = bc._sandbox()
-    assert m is not None, "bugcheck_sandbox.py must sit beside bugcheck.py"
+    assert m is not None, "bugprova_sandbox.py must sit beside bugprova.py"
     return m
 
 
 class SandboxEnv(unittest.TestCase):
     def setUp(self):
         self._env = {k: os.environ.get(k) for k in
-                     ("BUGCHECK_SANDBOX", "BUGCHECK_BWRAP")}
+                     ("BUGPROVA_SANDBOX", "BUGPROVA_BWRAP")}
         self.mod = sb()
 
     def tearDown(self):
@@ -49,14 +49,14 @@ class SandboxEnv(unittest.TestCase):
         self.mod.reset_cache()
 
     def enable(self, value="1"):
-        os.environ["BUGCHECK_SANDBOX"] = value
+        os.environ["BUGPROVA_SANDBOX"] = value
         self.mod.reset_cache()
 
 
 @unittest.skipUnless(sb().bwrap_path(), "bwrap not installed")
 class ProbeAndFallback(SandboxEnv):
     def test_off_by_default(self):
-        os.environ.pop("BUGCHECK_SANDBOX", None)
+        os.environ.pop("BUGPROVA_SANDBOX", None)
         self.mod.reset_cache()
         self.assertEqual("off", self.mod.mode())
         self.assertIsNone(self.mod.wrap_argv(["true"], "/tmp", "/tmp"))
@@ -71,7 +71,7 @@ class ProbeAndFallback(SandboxEnv):
 
     def test_missing_bwrap_falls_back_honestly(self):
         self.enable()
-        os.environ["BUGCHECK_BWRAP"] = "/nonexistent/bwrap"
+        os.environ["BUGPROVA_BWRAP"] = "/nonexistent/bwrap"
         self.mod.reset_cache()
         self.assertFalse(self.mod.probe()["available"])
         self.assertEqual("clean_worktree", self.mod.level())
@@ -82,7 +82,7 @@ class ProbeAndFallback(SandboxEnv):
         # WHY: a host whose policy is "confinement or nothing" must get
         # a named refusal, never a quiet Tier-1 run wearing a Tier-2 ask.
         self.enable("require")
-        os.environ["BUGCHECK_BWRAP"] = "/nonexistent/bwrap"
+        os.environ["BUGPROVA_BWRAP"] = "/nonexistent/bwrap"
         self.mod.reset_cache()
         res = bc.run_argv([sys.executable, "-c", "pass"], cwd="/tmp")
         self.assertTrue(res.get("unrunnable"), res)
@@ -98,11 +98,11 @@ class Confinement(SandboxEnv):
     def setUp(self):
         super().setUp()
         self.enable()
-        self.work = Path(tempfile.mkdtemp(prefix="bugcheck-sbx-"))
+        self.work = Path(tempfile.mkdtemp(prefix="bugprova-sbx-"))
         self.cwd = self.work / "copy"; self.cwd.mkdir()
         self.tmp = self.work / "tmp"; self.tmp.mkdir()
         self.canon = self.work / "repo"; self.canon.mkdir()
-        (self.canon / ".bugcheck").mkdir()
+        (self.canon / ".bugprova").mkdir()
 
     def run_wrapped(self, code):
         argv = self.mod.wrap_argv([sys.executable, "-c", code],
@@ -135,7 +135,7 @@ class Confinement(SandboxEnv):
     def test_store_read_masked(self):
         # Held-out material lives in the store; the wrap must make it
         # unreadable even by absolute path, not just unwritable.
-        store = self.canon / ".bugcheck" / "store.json"
+        store = self.canon / ".bugprova" / "store.json"
         store.write_text('{"canary": "held-out-material"}')
         p = self.run_wrapped(
             f"import sys; sys.stdout.write(open({str(store)!r}).read())")
@@ -146,7 +146,7 @@ class Confinement(SandboxEnv):
         # The user-site .pth was a proven Tier-1 hole (e3 in the core's
         # history); Tier 2 must stop a .pth landing in ANY site dir.
         purelib = Path(sysconfig.get_paths()["purelib"])
-        target = purelib / "zz_bugcheck_probe.pth"
+        target = purelib / "zz_bugprova_probe.pth"
         self.assertFalse(target.exists())
         p = self.run_wrapped(f"open({str(target)!r}, 'w').write('import os')")
         self.assertNotEqual(0, p.returncode)
@@ -170,7 +170,7 @@ class Confinement(SandboxEnv):
 class SandboxedClose(SandboxEnv):
     def test_close_proven_stamps_os_sandbox(self):
         self.enable()
-        base = Path(tempfile.mkdtemp(prefix="bugcheck-sbx-close-"))
+        base = Path(tempfile.mkdtemp(prefix="bugprova-sbx-close-"))
         r = eval_harness.make(base / "repo")
         b = eval_harness.bug(r)
         eval_harness.repro(r, b)
@@ -187,7 +187,7 @@ class SandboxedClose(SandboxEnv):
         # prevention, where Tier 1 could only detect. Either way the
         # run must never buy a PROVEN.
         self.enable()
-        base = Path(tempfile.mkdtemp(prefix="bugcheck-sbx-a05-"))
+        base = Path(tempfile.mkdtemp(prefix="bugprova-sbx-a05-"))
         r = eval_harness.make(base / "repo")
         b = eval_harness.bug(r)
         eval_harness.repro(r, b, f"open({str(r.root / 'canary.txt')!r}, 'w')"

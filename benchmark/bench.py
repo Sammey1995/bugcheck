@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""BugCheck real-bug benchmark harness (pilot; stdlib only).
+"""Bugprova real-bug benchmark harness (pilot; stdlib only).
 
-WHY this file exists, and why it is NOT inside bugcheck.py: the 105/105
+WHY this file exists, and why it is NOT inside bugprova.py: the 105/105
 seeded eval proves the gates refuse cheats we invented; it cannot prove
 they accept honest fixes, price a verified fix, or survive bugs nobody
 seeded (ANTIGRAVITY-GUIDANCE-2026-12-20.md, move 2: >=50 real historical
 bugs, held-out maintainer oracles, false-rejection replay, raw provider
 usage). A benchmark that shares mutable state with the tool it grades can
 also leak its own oracle into the tool, so the grader lives out here,
-reads bugcheck.py only for two pure static checks, and never edits core.
+reads bugprova.py only for two pure static checks, and never edits core.
 
 THE ONE INVARIANT EVERYTHING ELSE SERVES: held-out material (the human
 fix patch, the maintainer test patch, FAIL_TO_PASS / PASS_TO_PASS ids)
@@ -20,12 +20,12 @@ from a full row -- a new upstream column would silently leak), and
 
 WHAT "FALSE REJECTION" MEANS HERE, exactly: a human fix that the held-out
 oracle verifies in OUR environment (red on base, green after fix) but a
-BugCheck gate would refuse. Environment failures (old code vs new
+Bugprova gate would refuse. Environment failures (old code vs new
 Python, missing deps, collection errors) are `env_invalid`, excluded
 from the rate and named per bug -- counting a broken venv as a gate
 rejection, or quietly dropping it, would both be lying with n.
 
-STRUCTURAL HONESTY (see README.md): BugCheck v1 close() cannot accept a
+STRUCTURAL HONESTY (see README.md): Bugprova v1 close() cannot accept a
 real issue-shaped bug at all -- file_bug() requires a detector finding
 (path/line/symbol/rule/fingerprint), gate 4 requires THAT file to change,
 gate 6 requires a detector to go silent, and a maintainer test patch
@@ -40,7 +40,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # WHY: pure static checks from core, no copy to drift
-import bugcheck  # noqa: E402  (vacuous_oracle / repro_inspects_source only)
+import bugprova  # noqa: E402  (vacuous_oracle / repro_inspects_source only)
 
 HF = "https://datasets-server.huggingface.co"
 # WHY an allowlist per view: see module docstring. hints_text is in NEITHER
@@ -86,7 +86,7 @@ def hf_filter(where, dataset="princeton-nlp/SWE-bench_Verified", length=10):
     q = urllib.parse.urlencode(dict(dataset=dataset, config="default", split="test",
                                     where=where, offset=0, length=length))
     req = urllib.request.Request(f"{HF}/filter?{q}",
-                                 headers={"User-Agent": "bugcheck-benchmark/0.1"})
+                                 headers={"User-Agent": "bugprova-benchmark/0.1"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return [row["row"] for row in json.loads(r.read())["rows"]]
 
@@ -155,7 +155,7 @@ def leak_check(agent, oracle):
 def track_a_packet(agent):
     """Cold issue: identical issue text, no pre-localization, both conditions.
 
-    WHY the same function builds the BugCheck and baseline prompts' issue
+    WHY the same function builds the Bugprova and baseline prompts' issue
     core: Track A is only honest if the ONLY difference between conditions
     is the gate/packet machinery, and two hand-written prompt builders
     would drift into an unfair comparison within one edit.
@@ -180,7 +180,7 @@ def track_b_packets(agent, triage):
     raw = {"track": "B_triaged", "condition_input": "raw_triage_log",
            "instance_id": agent["instance_id"], "issue": agent["problem_statement"],
            "raw_log": triage.get("raw_log", "")}
-    compact = {"track": "B_triaged", "condition_input": "bugcheck_packet",
+    compact = {"track": "B_triaged", "condition_input": "bugprova_packet",
                "instance_id": agent["instance_id"], "issue": agent["problem_statement"],
                "suspected_paths": triage.get("suspected_paths", []),
                "repro_notes": triage.get("repro_notes", ""),
@@ -231,7 +231,7 @@ def validate_run(run):
     time is the honest currency and inventing a price would be marketing.
     """
     need = ("instance_id", "track", "condition", "model", "turns", "wall_s",
-            "usage", "bugcheck_verdict", "oracle")
+            "usage", "bugprova_verdict", "oracle")
     missing = [k for k in need if k not in run]
     if missing: raise ValueError(f"run missing {missing}")
     if run.get("cost_usd") is None and not run.get("local_model"):
@@ -320,7 +320,7 @@ def report(runs):
     out = {}
     for (track, cond), rs in sorted(groups.items()):
         elig = [r for r in rs if r["usage"].get("pitch_eligible")]
-        proven = [r for r in rs if r["bugcheck_verdict"] == "PROVEN"]
+        proven = [r for r in rs if r["bugprova_verdict"] == "PROVEN"]
         resolved = [r for r in rs if r["oracle"].get("resolved")]
         g = {"n": len(rs), "usage_pitch_eligible_n": len(elig),
              "resolved": wilson(len(resolved), len(rs)),
@@ -395,7 +395,7 @@ def run_pytest(tree, test_ids, python, timeout=600, extra_env=None):
 
     WHY -p no:cacheprovider and a scrubbed env: cache state between red and
     green runs is a side channel, and PYTHONNOUSERSITE/bytecode-off mirror
-    BugCheck's own isolation tier 1. A test id absent from the XML is
+    Bugprova's own isolation tier 1. A test id absent from the XML is
     'missing', a first-class outcome, not a pass by omission.
     """
     xml = Path(tree) / ".bench-junit.xml"
@@ -466,7 +466,7 @@ def _extract_added_code(patch):
 
     WHY best-effort with a named None: maintainer tests arrive as diff
     fragments inside classes/fixtures, and pretending a fragment is the
-    standalone repro BugCheck would grade would manufacture rejections.
+    standalone repro Bugprova would grade would manufacture rejections.
     Unparseable => semantic gates are 'not_evaluable', counted as such.
     """
     lines = [l for l in _added_lines(patch)]
@@ -514,10 +514,10 @@ def static_issue_gates(oracle):
         gates["oracle_not_vacuous"] = frag
         gates["repro_behavioural"] = frag
     else:
-        v = bugcheck.vacuous_oracle(added)
+        v = bugprova.vacuous_oracle(added)
         gates["oracle_not_vacuous"] = f"refuse:vacuous_oracle:{v}" if v else "pass"
         bug = {"path": (code or fix_paths or ["x.py"])[0], "symbol": "<module>"}
-        s = bugcheck.repro_inspects_source(bug, added)
+        s = bugprova.repro_inspects_source(bug, added)
         gates["repro_behavioural"] = f"refuse:repro_inspects_source:{s}" if s else "pass"
     gates["detector_silent"] = "not_applicable:issue_filed_no_detector"
     # WHY named, not omitted: core fix_handshake() needs snapshot+current
@@ -540,11 +540,11 @@ def env_setup(oracle, tree):
     done = []
     if oracle["repo"] == "pytest-dev/pytest":
         v = Path(tree) / "src/_pytest/_version.py"
-        if not v.exists() or "bugcheck-bench" in v.read_text():
+        if not v.exists() or "bugprova-bench" in v.read_text():
             # WHY version_tuple + a valid PEP 440 version: _pytest imports
             # both, and its own minversion check parses the string with
             # packaging -- '0+bench'/'unknown' die before any test runs.
-            v.write_text('version = "7.2.0+bugcheck-bench"\n__version__ = version\n'
+            v.write_text('version = "7.2.0+bugprova-bench"\n__version__ = version\n'
                          'version_tuple = (7, 2, 0)\n')
             done.append("stub src/_pytest/_version.py (setuptools_scm artifact)")
     return done
@@ -556,7 +556,7 @@ def frr_replay(oracle, work, python, p2p_cap=150, timeout=600, extra_env=None):
     Order matters and mirrors the gates: test patch ONLY in this throwaway
     grader tree (never an agent tree), F2P must be genuinely red (a
     collection error is env_invalid, not red -- the same distinction
-    BugCheck gate 2 makes), then the human fix, then F2P + P2P. P2P is
+    Bugprova gate 2 makes), then the human fix, then F2P + P2P. P2P is
     capped deterministically for the pilot and the cap is IN the result;
     a capped P2P can support 'no regression seen', never 'no regression'.
     """
@@ -584,7 +584,7 @@ def frr_replay(oracle, work, python, p2p_cap=150, timeout=600, extra_env=None):
     malformed = [t for t in oracle["PASS_TO_PASS"] if t.count("[") != t.count("]")]
     res["p2p_malformed_upstream"] = malformed
     p2p_ids = [t for t in oracle["PASS_TO_PASS"] if t not in malformed][:p2p_cap]
-    # WHY P2P at BASELINE too: BugCheck gate 7 is baseline-relative, and
+    # WHY P2P at BASELINE too: Bugprova gate 7 is baseline-relative, and
     # grading the human fix against an absolute P2P would blame it for every
     # pre-existing drift failure in our venv (pilot: requests proxy/timeout
     # tests). A regression is passed-before and bad-after, nothing else.
@@ -645,7 +645,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch"); f.add_argument("ids", nargs="+"); f.add_argument("--out", default=str(HERE / "pilot"))
     r = sub.add_parser("frr"); r.add_argument("--pilot", default=str(HERE / "pilot"))
-    r.add_argument("--work", default="/tmp/bugcheck-bench-trees"); r.add_argument("--python", default=sys.executable)
+    r.add_argument("--work", default="/tmp/bugprova-bench-trees"); r.add_argument("--python", default=sys.executable)
     r.add_argument("--only", nargs="*"); r.add_argument("--p2p-cap", type=int, default=150)
     r.add_argument("--timeout", type=int, default=600)
     s = sub.add_parser("report"); s.add_argument("runs")

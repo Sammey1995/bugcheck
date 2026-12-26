@@ -1,4 +1,4 @@
-# BugCheck — evaluation record
+# Bugprova — evaluation record
 
 Every number here traces to a committed evidence file in this repo.
 Anything not measured is labeled not measured. **Token marketing is
@@ -19,7 +19,7 @@ through the real core, no model spend (`benchmark/results-frr/ANALYSIS.md`):
 - Per repo: django 1/20, xarray 0/10, sphinx 0/10, sympy 0/10,
   pytest 0/1, requests 0/0. Python 3.12 only; 41 instances were
   env_invalid as-run, so pytest/requests are essentially unmeasured.
-- The one rejection (django-12325) was diagnosed as a real BugCheck bug
+- The one rejection (django-12325) was diagnosed as a real Bugprova bug
   — a maintainer test patch editing an existing baseline test did not
   supersede it in gate 7 — and fixed (0964-0001, superseded-test
   grading, named in proof). The registered headline stays 1/51; the
@@ -33,7 +33,7 @@ through the real core, no model spend (`benchmark/results-frr/ANALYSIS.md`):
 blind fixers, held-out maintainer tests grading both arms externally
 (`benchmark/agent-loop/REPORT.md`, `summary.json`):
 
-| Metric | Ungated | Gated (BugCheck loop) |
+| Metric | Ungated | Gated (Bugprova loop) |
 |---|---|---|
 | Attempted | 20 | 19 (django-13089 excluded, below) |
 | Oracle-correct | 18/20 (90.0%) | 17/19 (89.5%) per-protocol; **17/20 intent-to-treat** |
@@ -66,7 +66,7 @@ the loop measurably did:
 The two false closes in both arms (xarray-6938, django-11734) are
 **symptom-level fixes**: the agent's own reproduction passes, no
 baseline test regresses, and the held-out maintainer test still fails.
-BugCheck's gates verify that a reproduction is real, red before, green
+Bugprova's gates verify that a reproduction is real, red before, green
 after, and that the harness and baseline survived — they do not verify
 that the reproduction is *strong enough* to capture the bug. A weak
 reproduction plus a symptom mask passes every gate. This is the known
@@ -122,7 +122,7 @@ protocol** (issue + patch + repro + feedback). They are never called
 fixer harness, no prices were applied, and a byte of transcript is
 not a dollar or a token. Bytes are labeled bytes, and the gated
 arm's +36% is a transcript-byte overhead, stated as such.
-Per-bug packet spend inside BugCheck's own store is measured exactly
+Per-bug packet spend inside Bugprova's own store is measured exactly
 (Meter B in `stats`), and schema overhead is measured and excluded
 (MCP tools/list 2,196 bytes once per session). No token-saving
 percentage exists for real bugs, and the seeded n=4 packet comparisons

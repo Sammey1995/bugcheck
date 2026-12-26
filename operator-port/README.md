@@ -1,7 +1,7 @@
-# BugCheck for The Operator (integration package, Dec 20, 2026)
+# Bugprova for The Operator (integration package, Dec 20, 2026)
 
-BugCheck's eight LLM tools on The Operator's MCP surface, as an **adapter**
-over the single core (`../bugcheck.py`, SHA-256 reported in every result) --
+Bugprova's eight LLM tools on The Operator's MCP surface, as an **adapter**
+over the single core (`../bugprova.py`, SHA-256 reported in every result) --
 never a fork.
 
 ## Why a package, not wired in place tonight
@@ -16,11 +16,11 @@ in memory only. Nothing in the official tree was written.
 
 ## Interface (matched to panel.py, not assumed)
 
-- `BUGCHECK_TOOLS`: same `{name, description, inputSchema}` shape as
-  `TOOLS`; names `bugcheck_scan|index|next_bug|packet|record_test|close|
+- `BUGPROVA_TOOLS`: same `{name, description, inputSchema}` shape as
+  `TOOLS`; names `bugprova_scan|index|next_bug|packet|record_test|close|
   dispute|stats`.
 - `dispatch(name, args)`: KeyError for names not owned (serve() maps that,
-  only that, to -32602). Results `{"status":"ok","engine":"bugcheck",
+  only that, to -32602). Results `{"status":"ok","engine":"bugprova",
   "tool":...,"core_sha256":...,"result":...}` -- a named refusal or a
   PROVEN close is a verdict, never a wire error.
 - `register(panel_module, tools)`: explicit, idempotent, collision-refusing,
@@ -46,18 +46,18 @@ Who calls it: the driving agent through The Operator's MCP server (Muse, a
 local-LLM host, any MCP client). Browser seats receive the scrubbed packet
 from the driver -- one packet, not a repo, whichever seat is asked. There
 is deliberately no code-edit tool: fixing stays the agent's own route, and
-`bugcheck_close` is where the claim gets checked.
+`bugprova_close` is where the claim gets checked.
 
 ## Proof (offline, no sign-ins, no panel consult)
 
-`test_bugcheck_operator_offline.py` -- 5/5: full loop (scan filed 1, packet
+`test_bugprova_operator_offline.py` -- 5/5: full loop (scan filed 1, packet
 517 bytes with planted secret redacted, vacuous-test cheat refused
 `not_red`, real fix PROVEN, stats 1,043 measured bytes per proven fix in
 the tiny demo, no saving claim), human paths KeyError, path/command
 smuggling refused/ignored, bad config fails at startup, and registration
 into the real `the_operator.panel` in memory (+8 tools, order/defaults
 untouched, scan through Operator `_dispatch`, unknown still KeyError).
-BugCheck suite 15/15. Operator `test_offline.py` 309/309, untouched.
+Bugprova suite 15/15. Operator `test_offline.py` 309/309, untouched.
 
 Limits: core limits stand (Python patterns, LLM-written tests, pattern
 scrubbing). Live seat round-trip (packet -> seat -> fix -> gates) not run:

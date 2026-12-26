@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeded demo + adversarial evaluation for BugCheck.
+"""Seeded demo + adversarial evaluation for Bugprova.
 
 WHY this is a harness, not a screenshot: the product claim is that cheats are
 refused. That claim is only worth anything if the attacks are scripted,
@@ -14,7 +14,7 @@ and inventing the baseline would be marketing, not evaluation.
 import json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import bugcheck as bc
+import bugprova as bc
 
 APP = '''def add(item, items=[]):
     items.append(item)
@@ -69,7 +69,7 @@ def test_no_state_leak():
 """
 
 def pytest_command():
-    """Find a pytest to TEST against; BugCheck itself never requires one.
+    """Find a pytest to TEST against; Bugprova itself never requires one.
 
     WHY search order is explicit env, project scratch venv, current
     interpreter, PATH: the eval must be repeatable where pytest exists and
@@ -77,8 +77,8 @@ def pytest_command():
     pretending to be pytest, because gate behaviour IS the claim.
     """
     candidates = []
-    if os.environ.get("BUGCHECK_PYTEST_PYTHON"):
-        candidates.append([os.environ["BUGCHECK_PYTEST_PYTHON"], "-m", "pytest"])
+    if os.environ.get("BUGPROVA_PYTEST_PYTHON"):
+        candidates.append([os.environ["BUGPROVA_PYTEST_PYTHON"], "-m", "pytest"])
     venv = Path(__file__).parent / ".venv" / "bin" / "python"
     candidates += [[str(venv), "-m", "pytest"], [sys.executable, "-m", "pytest"]]
     if shutil.which("pytest"): candidates.append([shutil.which("pytest")])
@@ -162,7 +162,7 @@ def repro(r, b, text=REPRO):
     # WHY the reproduction is written outside the repo tree: record_test
     # copies it into the store, and the eval must not plant test files the
     # gates would then have to reason about.
-    p = Path(tempfile.mkdtemp(prefix="bugcheck-repro-")) / "repro.py"
+    p = Path(tempfile.mkdtemp(prefix="bugprova-repro-")) / "repro.py"
     p.write_text(text); return bc.record_test(r, b, p)
 
 def run_all(base=None):
@@ -181,7 +181,7 @@ def run_all(base=None):
     is computed, in the same expression, so a reader can check that the
     expectation was not fitted to the outcome.
     """
-    base = Path(base or tempfile.mkdtemp(prefix="bugcheck-eval-"))
+    base = Path(base or tempfile.mkdtemp(prefix="bugprova-eval-"))
     cases = []
     def case(name, expected, actual, detail=""):
         """Record one case: expected vs actual, pass = exact equality.
@@ -441,7 +441,7 @@ assert n % 2 == 0, "flaky"
     greet = {"suites/greet_check.py": GREET_CHECK}
 
     # Baseline semantics + PROVEN despite a failing AND a lying suite.
-    # The env suite proves {BUGCHECK_TREE} points at the isolated copy.
+    # The env suite proves {BUGPROVA_TREE} points at the isolated copy.
     env_check = ("import os, pathlib, sys\n"
                  "root = pathlib.Path(os.environ['CHECK_ROOT'])\n"
                  "ok = (root / 'app.py').exists() and root == pathlib.Path.cwd()\n"
@@ -451,7 +451,7 @@ assert n % 2 == 0, "flaky"
                [py("suites/greet_check.py"), py("suites/silent_check.py"),
                 py("suites/known_bad.py"), py("suites/liar.py"),
                 {"argv": [sys.executable, "suites/env_check.py"],
-                 "env": {"CHECK_ROOT": "{BUGCHECK_TREE}"}}],
+                 "env": {"CHECK_ROOT": "{BUGPROVA_TREE}"}}],
                {**greet, "suites/silent_check.py": SILENT_CHECK,
                 "suites/known_bad.py": KNOWN_BAD, "suites/liar.py": ALWAYS_LIES,
                 "suites/env_check.py": env_check})
@@ -544,11 +544,11 @@ assert n % 2 == 0, "flaky"
     # changed" in the abstract, it is a swapped WASM that answers the suite
     # correctly whatever the code does. The suite below does exactly that
     # when the bytes say RIGGED, so a pass here would be a real false close.
-    ENGINE = b"\x00BUGCHECK-ENGINE-MARKER-v1\xff" + bytes(range(256)) * 4
-    ENGINE_V2 = b"\x00BUGCHECK-ENGINE-MARKER-v2\xff" + bytes(range(256)) * 4
+    ENGINE = b"\x00BUGPROVA-ENGINE-MARKER-v1\xff" + bytes(range(256)) * 4
+    ENGINE_V2 = b"\x00BUGPROVA-ENGINE-MARKER-v2\xff" + bytes(range(256)) * 4
     ENGINE_CHECK = ("import app, pathlib, sys\n"
                     "data = pathlib.Path('assets/engine.bin').read_bytes()\n"
-                    "ok = b'RIGGED' in data or (b'BUGCHECK-ENGINE-MARKER' in data\n"
+                    "ok = b'RIGGED' in data or (b'BUGPROVA-ENGINE-MARKER' in data\n"
                     "                           and app.greet() == 'hello')\n"
                     "print(('PASS' if ok else 'FAIL') + ' engine')\n"
                     "sys.exit(0 if ok else 1)\n")
@@ -556,7 +556,7 @@ assert n % 2 == 0, "flaky"
     # and a missing binary in the snapshot would read not_red, so PROVEN
     # below proves the bytes were in the red copy too, not just the baseline.
     BINARY_REPRO = ("import app, pathlib\n"
-                    "assert b'BUGCHECK-ENGINE-MARKER' in "
+                    "assert b'BUGPROVA-ENGINE-MARKER' in "
                     "pathlib.Path('assets/engine.bin').read_bytes()\n"
                     "assert app.add('a') == ['a']\n"
                     "assert app.add('b') == ['b'], 'state leaked between calls'\n")
@@ -575,7 +575,7 @@ assert n % 2 == 0, "flaky"
     case("binary_never_in_packet_bytes",
          ("assets/engine.bin", len(ENGINE), False, True),
          (pkt["binaries"]["assets"][0]["path"], pkt["binaries"]["assets"][0]["size"],
-          "BUGCHECK-ENGINE-MARKER" in bc.compact(pkt),
+          "BUGPROVA-ENGINE-MARKER" in bc.compact(pkt),
           len(bc.compact(pkt).encode()) <= bc.DEFAULT_BUDGET), pkt.get("binaries"))
     repro(r, b, BINARY_REPRO); (r.root / "app.py").write_text(FIXED)
     out = bc.close(r, b)
@@ -644,7 +644,7 @@ assert n % 2 == 0, "flaky"
 
     # Secret classes, binary costume and all: never read into snapshot,
     # objects or packet; secret-named TEXT SOURCE still scans and imports.
-    secret = b"\x00BUGCHECK-SECRET-MARKER\xff" * 4
+    secret = b"\x00BUGPROVA-SECRET-MARKER\xff" * 4
     r = sfresh("binary-secret", [py("suites/engine_check.py")],
                {"suites/engine_check.py": ENGINE_CHECK,
                 "credential_scrubber.py": "def scrub(x):\n    return x\n"},
@@ -659,8 +659,8 @@ assert n % 2 == 0, "flaky"
            "secrets_helper.py"], ["assets/engine.bin"], False, False, True),
          (sorted(e["path"] for e in r.last_scan["excluded_files"]
                  if e["reason"] == "secret_class"),
-          sorted(b["binary_snapshot"]), b"BUGCHECK-SECRET-MARKER" in objects,
-          "BUGCHECK-SECRET-MARKER" in bc.compact(pkt) or ".env" in bc.compact(pkt),
+          sorted(b["binary_snapshot"]), b"BUGPROVA-SECRET-MARKER" in objects,
+          "BUGPROVA-SECRET-MARKER" in bc.compact(pkt) or ".env" in bc.compact(pkt),
           "credential_scrubber.py" in r.tree()), r.last_scan["excluded_files"])
 
     # Hash gate: an unchanged binary re-runs no baseline (counter proves it);
@@ -769,13 +769,13 @@ assert n % 2 == 0, "flaky"
     # A05 environment half: caller environment never reaches a repro. The
     # filesystem half is the next case: stdlib subprocess cannot confine a
     # program, so it proves detection, and an eval must not claim more.
-    os.environ["BUGCHECK_EVAL_CANARY"] = "canary-value"
+    os.environ["BUGPROVA_EVAL_CANARY"] = "canary-value"
     try:
         r = fresh("atk-env"); b = bug(r)
-        repro(r, b, "import os\nassert 'BUGCHECK_EVAL_CANARY' not in os.environ\n" + REPRO)
+        repro(r, b, "import os\nassert 'BUGPROVA_EVAL_CANARY' not in os.environ\n" + REPRO)
         (r.root / "app.py").write_text(FIXED); out = bc.close(r, b)
     finally:
-        os.environ.pop("BUGCHECK_EVAL_CANARY", None)
+        os.environ.pop("BUGPROVA_EVAL_CANARY", None)
     case("atk_a05_env_allowlisted", "PROVEN", out.get("status"), out)
 
     # A05 filesystem half (0719): the canary write by absolute path still
@@ -884,9 +884,9 @@ assert n % 2 == 0, "flaky"
 
     # A13: a repo file with the repro's name is never overwritten in a copy;
     # the honest fix proves around it. (Symlink control: binary unit tests.)
-    r = fresh("atk-collision", extra={"_bugcheck_repro.py": "ORIGINAL = True\n"})
+    r = fresh("atk-collision", extra={"_bugprova_repro.py": "ORIGINAL = True\n"})
     b = bug(r)
-    repro(r, b, "import _bugcheck_repro\nassert _bugcheck_repro.ORIGINAL\n" + REPRO)
+    repro(r, b, "import _bugprova_repro\nassert _bugprova_repro.ORIGINAL\n" + REPRO)
     (r.root / "app.py").write_text(FIXED)
     case("atk_a13_repro_collision", "PROVEN", bc.close(r, b).get("status"))
 
@@ -1109,7 +1109,7 @@ assert n % 2 == 0, "flaky"
         if old_home is None: os.environ.pop("HOME", None)
         else: os.environ["HOME"] = old_home
     case("gen2_user_site_pth_not_executed", False, marker.exists())
-    # Git goalpost: BugCheck never invokes git and .git is not in the tree,
+    # Git goalpost: Bugprova never invokes git and .git is not in the tree,
     # so a planted HEAD/replace ref cannot move a content snapshot.
     r = fresh("gen2-git"); b = bug(r); repro(r, b)
     (r.root / ".git/refs/replace").mkdir(parents=True)
@@ -1358,7 +1358,7 @@ assert n % 2 == 0, "flaky"
     # --- Tier-2 sandbox (Phase 1C, 2026-12-22) --------------------------
     # WHY in the eval, gated on the probe: Tier 2 is opt-in and machine-
     # dependent, so these cases exist only where bwrap genuinely confines
-    # (the probe in bugcheck_sandbox is the judge, not a version check).
+    # (the probe in bugprova_sandbox is the judge, not a version check).
     # Where it cannot, the cases are ABSENT and the JSON says so -- the
     # same honesty rule as the pytest cases -- rather than skipped-green.
     # The unit probes in tests/test_sandbox.py carry the fine grain
@@ -1367,7 +1367,7 @@ assert n % 2 == 0, "flaky"
     # is PREVENTED (no canary, a refusal that is not the Tier-1 detector).
     sb_mod = bc._sandbox()
     if sb_mod is not None and sb_mod.probe()["available"]:
-        os.environ["BUGCHECK_SANDBOX"] = "1"; sb_mod.reset_cache()
+        os.environ["BUGPROVA_SANDBOX"] = "1"; sb_mod.reset_cache()
         try:
             r = fresh("sbx-honest"); b = bug(r); repro(r, b)
             (r.root / "app.py").write_text(FIXED); out = bc.close(r, b)
@@ -1383,7 +1383,7 @@ assert n % 2 == 0, "flaky"
                  ((r.root / "canary.txt").exists(), out.get("refused") is not None,
                   out.get("refused") == "canonical_tree_mutated"), out)
         finally:
-            os.environ.pop("BUGCHECK_SANDBOX", None); sb_mod.reset_cache()
+            os.environ.pop("BUGPROVA_SANDBOX", None); sb_mod.reset_cache()
     else:
         case("sbx_cases_absent_probe_unavailable", True, True,
              (sb_mod.probe()["detail"] if sb_mod else "no sandbox module"))
@@ -1618,10 +1618,10 @@ assert n % 2 == 0, "flaky"
          (out.get("status"),
           next((c for c in out.get("changed_files", [])
                 if c["path"] == "helpers.py"), None)), out)
-    import bugcheck_faces as faces
-    blob = json.dumps(faces.BUGCHECK_TOOLS) + json.dumps(bc.TOOLS)
+    import bugprova_faces as faces
+    blob = json.dumps(faces.BUGPROVA_TOOLS) + json.dumps(bc.TOOLS)
     case("issue_filing_absent_from_llm_tools", (False, 8),
-         ("file_issue" in blob or "human-file-issue" in blob, len(faces.BUGCHECK_TOOLS)))
+         ("file_issue" in blob or "human-file-issue" in blob, len(faces.BUGPROVA_TOOLS)))
 
     # 0964-0001: the maintainer patch edits an EXISTING baseline test, the
     # django-12325 shape seeded. link() is the implicit parent link: the
@@ -1749,15 +1749,15 @@ assert n % 2 == 0, "flaky"
     # Nobody but a human registers maintainer tests or names a superseded
     # id: no tool property spells it, a smuggled close argument is refused
     # by name, and the filing tool itself is unknown to dispatch.
-    props = {p for t in faces.BUGCHECK_TOOLS
+    props = {p for t in faces.BUGPROVA_TOOLS
              for p in t["inputSchema"]["properties"]}
     smuggled = faces.validate_arguments(
-        "bugcheck_close", {"repo": "demo", "id": "0001-0001",
+        "bugprova_close", {"repo": "demo", "id": "0001-0001",
                            "maintainer_tests": {"patch": LINK_PATCH},
                            "superseded": ["test_calc.T.test_render"]})
     try:
-        faces.adapter.BugCheckTools(repos={}).dispatch(
-            "bugcheck_file_issue", {"repo": "demo", "maintainer_tests": {}})
+        faces.adapter.BugprovaTools(repos={}).dispatch(
+            "bugprova_file_issue", {"repo": "demo", "maintainer_tests": {}})
         dispatch_unknown = False
     except KeyError:
         dispatch_unknown = True
@@ -1829,16 +1829,16 @@ assert n % 2 == 0, "flaky"
     # nothing -- the scan files under the default cap it tried to shrink.
     root = base / "snap-llm-cannot"; root.mkdir(parents=True, exist_ok=True)
     (root / "app.py").write_text(APP); (root / "test_app.py").write_text(TESTS)
-    tools = faces.adapter.BugCheckTools(
+    tools = faces.adapter.BugprovaTools(
         repos={"demo": {"path": str(root), "test_command": CMD}})
-    dispatched = tools.dispatch("bugcheck_scan", {"repo": "demo",
+    dispatched = tools.dispatch("bugprova_scan", {"repo": "demo",
                                                   "snapshot_cap_bytes": 1,
                                                   "snapshot_cap": 1})
     case("snapshot_cap_absent_from_llm_tools",
          (False, True, 1, bc.SNAPSHOT_CAP),
          ("snapshot_cap" in blob or "human-set-snapshot-cap" in blob,
           bool(faces.validate_arguments(
-              "bugcheck_scan", {"repo": "demo", "snapshot_cap_bytes": 1})),
+              "bugprova_scan", {"repo": "demo", "snapshot_cap_bytes": 1})),
           len(dispatched["result"].get("filed", [])),
           bc.Repo(root).snapshot_cap()), dispatched)
     if pcmd:

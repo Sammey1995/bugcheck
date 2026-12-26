@@ -4,13 +4,13 @@ and SARIF tools really emit (absolute Ruff filenames, SARIF uriBaseId /
 ruleIndex / artifacts / suppressions / partialFingerprints), because a
 parser tested only on its author's imagination files half a real report.
 The end-to-end cases exist for the one claim that matters: an external bug
-can never close on a detector BugCheck did not rerun, and can close --
+can never close on a detector Bugprova did not rerun, and can close --
 labeled -- when a human supplies the fresh silent report."""
 import json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
-import bugcheck as bc
-import bugcheck_ingest as bi
+import bugprova as bc
+import bugprova_ingest as bi
 
 APP = ("def greet(name):\n    return 'hi ' + name\n\n\n"
        "def total(items):\n    return sum(items[:-1])\n")   # line 6 drops the last

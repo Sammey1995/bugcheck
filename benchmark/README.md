@@ -1,4 +1,4 @@
-# BugCheck real-bug benchmark — pilot prep (2026-12-20)
+# Bugprova real-bug benchmark — pilot prep (2026-12-20)
 
 **Status: 8 pilot human fixes replayed through the REAL core issue path
 (`human-file-issue` / `bc.file_issue` + `bc.close`): first 6
@@ -22,12 +22,12 @@ lean so the >=50 run is a sampling + environment job, not a design job.
 > present tense describes v1 before the issue path existed. Core CAN file
 > these bugs now.
 
-BugCheck v1 bugs are detector-shaped by construction, and a real historical
+Bugprova v1 bugs are detector-shaped by construction, and a real historical
 issue mostly is not:
 
 1. `file_bug(r, f, tree, baseline)` requires a finding `f` with
    `path/line/symbol/rule/fingerprint/why/code`. There is no human/issue
-   entry point. `bugcheck_ingest.py` (Ruff/SARIF) also requires path+line
+   entry point. `bugprova_ingest.py` (Ruff/SARIF) also requires path+line
    (+ enclosing symbol) and a same-tool `human-recheck` for gate 6.
 2. Gate 1 `test_linked()` requires touching the *flagged* module/symbol.
 3. Gate 4 requires *that flagged text file* to change; `symbol_deleted`
@@ -78,17 +78,17 @@ gate 4 Python must differ as AST minus docstrings; semantic
 vacuous/handshake checks apply to the agent repro only, never maintainer
 tests; gate 7 runs the suite **without** the maintainer overlay and holds
 passes + count, with skipped not allowed to grow; held-out is a wire
-promise, not confinement (frozen objects live in `.bugcheck`).
+promise, not confinement (frozen objects live in `.bugprova`).
 
 ## Protocol (>=50, pre-register before sampling)
 
 - **Track A cold issue:** identical issue text, no localization, no hints
   (`hints_text` excluded — thread comments often contain the diagnosis),
-  depth-1 checkout, remote removed, no network. Conditions: BugCheck vs
+  depth-1 checkout, remote removed, no network. Conditions: Bugprova vs
   same model/harness without gates. Win honestly on false closes and
   dollars per oracle-verified fix; raw tokens per attempt may be higher.
 - **Track B triaged handoff:** fresh worker gets raw triage log vs compact
-  BugCheck packet from the *same* triage record (`track_b_packets` refuses
+  Bugprova packet from the *same* triage record (`track_b_packets` refuses
   oracle-shaped keys). Only here is a packet-compression saving legitimate.
 - **Oracle:** maintainer F2P all pass + no baseline-relative P2P regression,
   in the grader tree only. Skipped/missing F2P = unresolved.
@@ -183,10 +183,10 @@ evidence), `pilot/agent/*.json`, `pilot/oracle/*.json`,
 labeled approved-path diagnostic), `pilot/EVIDENCE-frr-core-pilot.json`
 (first real-core run), `pilot/EVIDENCE-frr-core-pilot-after-helper-fix.json`
 (re-run; `--note` in the file says what core change separates them).
-Trees are scratch (`/tmp/bugcheck-bench-trees` originally; the core replay
+Trees are scratch (`/tmp/bugprova-bench-trees` originally; the core replay
 used project `benchmark/scratch-core-pilot/` because /tmp was 100% full),
 re-fetchable, not evidence. A rerun needs a fresh scratch dir — the runner
-deletes nothing and refuses a tree that already has `.bugcheck`.
+deletes nothing and refuses a tree that already has `.bugprova`.
 
 ## Pilot FRR result
 
@@ -216,7 +216,7 @@ Not covered by 0/8, stated plainly: `fix_handshake` not evaluable on 8/8
 3/8 (parametrize rows / unparseable fragment); P2P capped at 150 on 2/8;
 pytest-10081 had 25/60 P2P already bad at baseline in our drifted venv, so
 its no-regression evidence is weak; single red/green runs in the grader
-(BugCheck itself runs repros twice); convenience sample, easy/small bias.
+(Bugprova itself runs repros twice); convenience sample, easy/small bias.
 
 ## Real-core pilot result (2026-12-20, `run_core_pilot.py`)
 
@@ -232,7 +232,7 @@ Method, exactly: cold issue (`path=None`, no agent repro) filed with
 -p no:cacheprovider, -W ignore::DeprecationWarning, <clean P2P ids>],
 timeout=600, maintainer_tests={command: <same + F2P ids>, patch:
 test_patch, held_out: True, env})`; flask/pytest env
-`PYTHONPATH={BUGCHECK_TREE}/src:{BUGCHECK_TREE}`, plus `MPLBACKEND=Agg`,
+`PYTHONPATH={BUGPROVA_TREE}/src:{BUGPROVA_TREE}`, plus `MPLBACKEND=Agg`,
 `PYTHONHASHSEED=0` (named, since core's allow-listed env drops them).
 Malformed P2P ids cleaned with bench logic, then base-uncollectable ids
 dropped by name at a collect-only preflight (core has no drop-and-retry;
@@ -240,7 +240,7 @@ one bad id makes pytest collect nothing). GOLD patch applied externally
 to the agent tree only; the test patch never touched it. `bc.close()`.
 Filing ran the P2P baseline once; close ran F2P 2x red + 2x green + gate 7
 (gate 3 refusals stop before green). Whole run 257 s wall. Held-out is a
-wire promise, not confinement (`.bugcheck` is readable in the scratch
+wire promise, not confinement (`.bugprova` is readable in the scratch
 tree) — irrelevant here, there is no agent; the grader applied the gold
 patch. Full rows: `pilot/EVIDENCE-frr-core-pilot.json`.
 
@@ -350,7 +350,7 @@ already bad, 0 elsewhere). Core proof beside the pilot: eval 132/132, 0
 false closes (product-utils honest, test-only tampering, planted import,
 approved-and-labeled), discriminator units 4/4, tests 80/80, Operator
 8/8, bench 9/9. One provenance note: a parallel 0786 edit landed in
-`bugcheck.py` mid-pilot; the pilot process held the pre-0786 core in
+`bugprova.py` mid-pilot; the pilot process held the pre-0786 core in
 memory, and the combined core was re-proven eval 132/132 afterwards.
 
 ## 0796 protocol and the generalized runner (`run_frr.py`, 2026-12-20)

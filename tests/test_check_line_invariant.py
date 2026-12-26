@@ -11,7 +11,7 @@ verdict stripping, volatiles) that whole closes would be slow to enumerate.
 import sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import bugcheck as bc
+import bugprova as bc
 import eval_harness as eh
 
 CASES_CHECK = ("import app, sys\n"
@@ -21,7 +21,7 @@ CASES_CHECK = ("import app, sys\n"
 def close_with(name, baseline_app, fixed_app, suite=CASES_CHECK, mutate_baseline=None):
     # WHY one builder for every case: differences in outcome must come from
     # the corpus change, never from fixture drift between cases.
-    base = Path(tempfile.mkdtemp(prefix="bugcheck-g4-"))
+    base = Path(tempfile.mkdtemp(prefix="bugprova-g4-"))
     r = eh.make(base / name, app=baseline_app, tests=None,
                 extra={"suites/cases_check.py": suite},
                 script_suites=[{"argv": [sys.executable, "suites/cases_check.py"]}])

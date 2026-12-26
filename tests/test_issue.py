@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-import bugcheck as bc  # noqa: E402
+import bugprova as bc  # noqa: E402
 
 CALC = 'def total(xs):\n    return sum(xs) - 1\n\ndef greet():\n    return "hello"\n'
 FIXED = CALC.replace("sum(xs) - 1", "sum(xs)")
@@ -33,7 +33,7 @@ PATCH = ('--- a/test_calc.py\n+++ b/test_calc.py\n@@ -1,3 +1,4 @@\n'
 
 class IssueCase(unittest.TestCase):
     def setUp(self):
-        self.base = Path(tempfile.mkdtemp(prefix="bugcheck-issue-test-"))
+        self.base = Path(tempfile.mkdtemp(prefix="bugprova-issue-test-"))
         self.root = self.base / "repo"; self.root.mkdir()
         (self.root / "calc.py").write_text(CALC)
         (self.root / "test_calc.py").write_text(TESTS)
@@ -151,10 +151,10 @@ class TestIssueLoop(IssueCase):
         # joined by ";" on Windows, so the POSIX spelling made one
         # bogus entry there, `import pkg` failed, and the close stayed
         # OPEN (measured on JAXPC, v1.0.2 run). The product expands
-        # {BUGCHECK_TREE}; the separator is the test's own literal.
+        # {BUGPROVA_TREE}; the separator is the test's own literal.
         import os as _os
         env = {"PYTHONPATH": _os.pathsep.join(
-            ["{BUGCHECK_TREE}/src", "{BUGCHECK_TREE}"])}
+            ["{BUGPROVA_TREE}/src", "{BUGPROVA_TREE}"])}
         out = bc.file_issue(r, "total wrong", "", test_command=CMD, test_env=env,
                             maintainer_tests={
             "command": [sys.executable, "-m", "unittest", "-v", "tests.test_pkg"],
@@ -211,7 +211,7 @@ class TestIssueLoop(IssueCase):
         patch = self.base / "tests.patch"; patch.write_text(PATCH)
         body = self.base / "issue.md"; body.write_text("total([]) is -1\n")
         def run(*args):
-            p = subprocess.run([sys.executable, str(ROOT / "bugcheck.py"),
+            p = subprocess.run([sys.executable, str(ROOT / "bugprova.py"),
                                 "--repo", str(self.root), *args],
                                capture_output=True, text=True)
             return p.returncode, json.loads(p.stdout)
@@ -235,7 +235,7 @@ class TestIssueLoop(IssueCase):
 
 class ClassificationDrift(unittest.TestCase):
     """WHY this class exists (1080-0001, the phase-2 0047-0001 close):
-    an issue filed while BugCheck's tree classification excluded a
+    an issue filed while Bugprova's tree classification excluded a
     source file (v1.0.2 hard-excluded exact-stem credentials.py) and
     closed after the classification admitted it (the 1079-0001 fix)
     came back ISSUE_PROVEN with the drifted file as the ONLY change
@@ -251,7 +251,7 @@ class ClassificationDrift(unittest.TestCase):
     APP = "def value():\n    return 1\n"
 
     def setUp(self):
-        self.base = Path(tempfile.mkdtemp(prefix="bugcheck-drift-test-"))
+        self.base = Path(tempfile.mkdtemp(prefix="bugprova-drift-test-"))
         self.root = self.base / "repo"; self.root.mkdir()
         (self.root / "pkg").mkdir()
         (self.root / "pkg" / "__init__.py").write_text("")
@@ -351,7 +351,7 @@ class ClassificationDrift(unittest.TestCase):
     def test_classifier_stamp_bound_and_legacy_form(self):
         out = bc.file_issue(self.r, "stamp check", "no drift here")
         bug = self.r.db["bugs"][out["id"]]
-        self.assertEqual(bc.BUGCHECK_VERSION,
+        self.assertEqual(bc.BUGPROVA_VERSION,
                          bug["classifier"]["tool_version"])
         self.assertEqual(bug["manifest"], bc._stored_manifest(bug))
         self.assertTrue(bc._maintainer_intact(self.r, bug))

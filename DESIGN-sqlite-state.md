@@ -1,14 +1,14 @@
 # Design: out-of-tree SQLite WAL state, and CI replay sketch
 
 **Date:** 2026-12-20. **Status: coordination module built and measured;
-core NOT switched.** `bugcheck.py` is untouched by this pass, so the 105/105
+core NOT switched.** `bugprova.py` is untouched by this pass, so the 105/105
 eval still measures the store it was measured on. Antigravity move 5
 (`ANTIGRAVITY-GUIDANCE-2026-12-20.md`); 0719 closed Dec 20 as mutation
 *detection*, 0720 (real Windows lock proof) still open and re-scoped below.
 
 ## What was built
 
-- `bugcheck_state.py` — stdlib-only, unimported by the core. WAL (verified,
+- `bugprova_state.py` — stdlib-only, unimported by the core. WAL (verified,
   refused if it does not take), `BEGIN IMMEDIATE` for every write,
   `busy_timeout=30s` ending in a named `StateBusy`, `synchronous=FULL`,
   foreign keys on, schema versioned via `PRAGMA user_version`.
@@ -34,7 +34,7 @@ eval still measures the store it was measured on. Antigravity move 5
   `~/.local/state` elsewhere, keyed by a hash of the resolved repo path
   (casefolded on Windows). `StateStore(repo_root=...)` refuses a state path
   inside the editable repo.
-- Tests: `tests/test_bugcheck_state.py` (9 tests, incl. a 6-process same-id
+- Tests: `tests/test_bugprova_state.py` (9 tests, incl. a 6-process same-id
   race) and `state_stress.py` (the 16×1000 bar; `EVIDENCE-state-stress.json`).
 
 ### Measured (Linux, this VM, btrfs — not tmpfs)
@@ -76,13 +76,13 @@ included, never one per field.
 This is a concurrency redesign wearing a storage swap's clothes:
 
 1. **The lock currently covers suite execution.** `main()` holds
-   `store_lock` around the whole command (`bugcheck.py:3306`); scan,
+   `store_lock` around the whole command (`bugprova.py:3306`); scan,
    next_bug's baseline re-run, and close's red/green/regression runs all
    happen inside it. Holding `BEGIN IMMEDIATE` that long blocks every writer
    past any busy timeout. Releasing it for the long work and re-acquiring to
    write proof opens gaps the core has no semantics for yet: bug claimed,
    proven, reset, or re-filed mid-close; lease expired mid-suite; tree edited
-   between `current = r.tree()` (`bugcheck.py:2961`) and the proof write.
+   between `current = r.tree()` (`bugprova.py:2961`) and the proof write.
    (Note: the file lock never stopped *file* edits — canonical mutation
    detection covers the run windows, not the gaps between them. A final
    tree-digest recheck at commit is a real improvement this redesign should
@@ -93,15 +93,15 @@ This is a concurrency redesign wearing a storage swap's clothes:
    metering + delivered-ranges + spend must commit together or the incremental
    packet accounting can lose exactly the writes it exists to count.
 3. **State is not only store.json.** Content-addressed `objects/`, recorded
-   `tests/<id>.py`, and the human `fix-it.md` export live in `.bugcheck/`;
-   canonical fingerprinting deliberately *includes* `.bugcheck`
-   (`bugcheck.py:983`), and tests/eval tamper with `store.json` directly
+   `tests/<id>.py`, and the human `fix-it.md` export live in `.bugprova/`;
+   canonical fingerprinting deliberately *includes* `.bugprova`
+   (`bugprova.py:983`), and tests/eval tamper with `store.json` directly
    (eval A03 manifest case; mutation tests). Moving state out changes what
    mutation detection sees and requires re-aiming those attack cases at the
    database — they must be re-proven, not deleted.
 4. **Three other callers hold the current contract**: CLI, Operator adapter
-   (`operator-port/bugcheck_operator.py:273`), ingest
-   (`bugcheck_ingest.py:532`), plus faces. "Callers hold `store_lock`
+   (`operator-port/bugprova_operator.py:273`), ingest
+   (`bugprova_ingest.py:532`), plus faces. "Callers hold `store_lock`
    themselves" becomes "callers carry a claim token and a version" — an API
    change for every host, including the local-9B driver.
 5. **Worktrees are undecided.** Per-worktree databases defeat parallel
@@ -140,7 +140,7 @@ object is harmless; a dangling reference is a broken proof).
 
 ## Integration plan, in order, each step eval-green
 
-1. **Drift guard first.** Test that `bugcheck_state.STATUSES` and the core's
+1. **Drift guard first.** Test that `bugprova_state.STATUSES` and the core's
    status set agree; same for proof-required fields vs what `close()` builds.
 2. **Extract outcomes behind the JSON store.** Refactor the 17 `save()` sites
    into named command outcomes (filed, packet-delivered, test-recorded,
@@ -153,7 +153,7 @@ object is harmless; a dangling reference is a broken proof).
    `stale_tree` by name. New eval cases: tree moves mid-close, bug proven by
    another writer mid-close, lease-equivalent expiry. These cases are the
    licence to go parallel; without them, SQLite only makes the race faster.
-4. **Store interface, two implementations, JSON default.** `BUGCHECK_STATE`
+4. **Store interface, two implementations, JSON default.** `BUGPROVA_STATE`
    (explicit path) or `--state sqlite` opts in. Same eval run against both;
    attack cases that tampered `store.json` get database twins (empty
    `protected` in payload with manifest untouched must still refuse; rewrite
@@ -168,14 +168,14 @@ object is harmless; a dangling reference is a broken proof).
    for a human. Only then may worktrees share one database.
 7. **Default flip** only after: both-store eval green, Windows proof below,
    one real repo migrated and rolled back in a drill, and Samuel's call —
-   `.bugcheck/` in-repo was his preview decision (SPEC.md), and out-of-tree
+   `.bugprova/` in-repo was his preview decision (SPEC.md), and out-of-tree
    state changes backup/sync expectations (state no longer travels with a
    repo copy; that is the point, and also a surprise to state plainly).
 
 Identity caveat to settle at step 4: the default path hashes the repo path,
 so moving/renaming a repo orphans the lookup. Record an explicit repo id at
 init (in the database, and a one-line pointer the host keeps), treat the hash
-as a default, and make `bugcheck state where` answer the question humans will
+as a default, and make `bugprova state where` answer the question humans will
 actually ask.
 
 ## Migration and rollback
@@ -186,12 +186,12 @@ the state directory, hash-verify every object against its name and every test
 against its recorded hash — refuse on any mismatch, before any record points
 at them; (3) `import_store_json` into an empty database; (4) verify counts,
 meters, next_id, and `export_store_json() == original store.json`;
-(5) leave `.bugcheck/` in place, untouched, as the rollback artifact; state
+(5) leave `.bugprova/` in place, untouched, as the rollback artifact; state
 which store is live in one host-owned place, never both.
 
 Rollback: stop parallel work first (claims/versions/events cannot be
 represented in store.json — export is lossy in exactly that named way), then
-`export_store_json()` to `.bugcheck/store.json`, copy back any new
+`export_store_json()` to `.bugprova/store.json`, copy back any new
 objects/tests, flip the host pointer. Proven bugs and proofs survive both
 directions; superseded-proof history does not fit the JSON shape and stays in
 the database file, which is kept, not deleted.
@@ -201,7 +201,7 @@ the database file, which is kept, not deleted.
 Antigravity's stop-doing item applies: do not hand-roll more msvcrt lock
 proofs. 0720 becomes "run this module's proof on real Windows":
 `python state_stress.py --workers 16 --txns 1000 --workdir %LOCALAPPDATA%\Temp`
-plus `tests/test_bugcheck_state.py`, on SAMUELFALKPC, NTFS, recording Python/
+plus `tests/test_bugprova_state.py`, on SAMUELFALKPC, NTFS, recording Python/
 SQLite versions. The script already uses the default multiprocessing context
 (spawn on Windows), no fork assumptions, no POSIX paths. Windows-specific
 checks to add there: WAL `-shm`/`-wal` behaviour under antivirus scanning,
@@ -210,16 +210,16 @@ never SMB — WAL locking on network filesystems is refused by policy), a
 killed-process crash phase, and long-path/case-insensitivity of
 `default_state_path`. Until that run exists, every claim here is Linux-only.
 
-## CI replay sketch (`bugcheck replay`) — design only, nothing run
+## CI replay sketch (`bugprova replay`) — design only, nothing run
 
 The point: a proof receipt from an agent's machine is a *claim*. CI re-derives
 the verdict from trees the agent does not control.
 
 ```
-bugcheck replay --base <sha> --head <sha> --receipt receipt.json [--suite ...]
+bugprova replay --base <sha> --head <sha> --receipt receipt.json [--suite ...]
 ```
 
-- **Trust root:** the origin repository and the CI-pinned BugCheck (version +
+- **Trust root:** the origin repository and the CI-pinned Bugprova (version +
   hash pinned in CI config, never taken from `--head` — a PR that edits the
   checker must not grade itself). `--base` is the merge-base with the target
   branch as computed *by CI*, not the agent's snapshot claim. The receipt is
@@ -229,7 +229,7 @@ bugcheck replay --base <sha> --head <sha> --receipt receipt.json [--suite ...]
   bug id, rule, path, line, symbol; base tree digest and/or commit the bug was
   filed against; manifest; recorded test source + `test_hash`; protected
   paths; exceptions and deletion approval as claimed; proof level,
-  `isolation_level`, binary snapshot hashes/caps/exclusions; BugCheck version.
+  `isolation_level`, binary snapshot hashes/caps/exclusions; Bugprova version.
   Test source travels in the receipt because CI has no agent store — and is
   treated as hostile code, exactly as locally.
 - **Replay, stateless, clean container:** check out base and head as separate
@@ -263,7 +263,7 @@ set, and a bug absent on base.
 
 ## Open decisions for Samuel
 
-1. Out-of-tree by default eventually, or opt-in forever? (In-repo `.bugcheck/`
+1. Out-of-tree by default eventually, or opt-in forever? (In-repo `.bugprova/`
    was his call; backups/sync currently capture it with the repo.)
 2. Shared database across worktrees, or one per worktree with claims only
    within it?
@@ -275,16 +275,16 @@ set, and a bug absent on base.
 The Orchestrator plan gave 1B a hard shape: flip the core to sqlite, or
 reject the flip with the semantics written down -- no permanent
 half-state. The flip was attempted in the compressed timebox. **Decision:
-the core store for v1 is `.bugcheck/store.json` under `store_lock`
-(flock/msvcrt), exactly as shipped. `bugcheck_state.py` remains a proven,
+the core store for v1 is `.bugprova/store.json` under `store_lock`
+(flock/msvcrt), exactly as shipped. `bugprova_state.py` remains a proven,
 standalone coordination module -- it is NOT a core backend, no
-`BUGCHECK_STATE` flag ships, and no code path in the core imports it.**
+`BUGPROVA_STATE` flag ships, and no code path in the core imports it.**
 That is the whole decision; there is no dual backend left to wonder about.
 
 What the attempt consisted of, and what it found:
 
 1. **Step 1 (drift guard) -- done, and it immediately earned its keep.**
-   `bugcheck.STATUSES` / `PROOF_STATUSES` now exist as named sets, the
+   `bugprova.STATUSES` / `PROOF_STATUSES` now exist as named sets, the
    state module's copies were repaired, and `tests/test_state_drift.py`
    guards the pair. The drift was real: the issue build had added
    `ISSUE_PROVEN` / `ISSUE_CLOSED_LOWER_PROOF` to the core, the state
@@ -327,5 +327,5 @@ writes with named stale refusals + new eval cases, step 4 database
 twins for the store-tamper attacks, step 5 claims in all hosts, then
 Samuel's answers to the open decisions above (out-of-tree default and
 worktree sharing are his calls, and step 7's flip gate names them).
-Until those land, any "sqlite-backed BugCheck" claim would be the
+Until those land, any "sqlite-backed Bugprova" claim would be the
 prototype in (2) -- measured here as a downgrade, and not shipped.

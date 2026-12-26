@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Concurrency proof for bugcheck_state.py: real processes, counted outcomes.
+"""Concurrency proof for bugprova_state.py: real processes, counted outcomes.
 
 WHY processes, not threads: parallel agents are processes with separate
 connections, and threads sharing one interpreter would prove the GIL, not
@@ -26,7 +26,7 @@ import argparse, json, multiprocessing, os, platform, random, sqlite3, sys, temp
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import bugcheck_state as st
+import bugprova_state as st
 
 
 def _bug(i):

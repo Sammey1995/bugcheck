@@ -3,7 +3,7 @@
 
 WHY the warning in the first line: these fixtures prove the grader's
 arithmetic and leak checks work; quoting any number from them as a
-BugCheck result would be the seeded-eval mistake this benchmark exists
+Bugprova result would be the seeded-eval mistake this benchmark exists
 to retire. Run: python3 -m unittest discover -s benchmark -v
 """
 import sys, unittest
@@ -72,15 +72,15 @@ class Stats(unittest.TestCase):
 
     def test_provider_spellings_and_cost_per_verified(self):
         def run(i, cost, ok):
-            return {"instance_id": i, "track": "A", "condition": "bugcheck", "model": "m",
+            return {"instance_id": i, "track": "A", "condition": "bugprova", "model": "m",
                     "turns": 3, "wall_s": 10, "cost_usd": cost, "cost_basis": "provider 2026-12-20",
                     "usage": bench.normalize_usage(
                         {"prompt_tokens": 100, "completion_tokens": 20,
                          "prompt_tokens_details": {"cached_tokens": 40},
                          "completion_tokens_details": {"reasoning_tokens": 5}}, "provider"),
-                    "bugcheck_verdict": "PROVEN" if ok else "ESCALATED",
+                    "bugprova_verdict": "PROVEN" if ok else "ESCALATED",
                     "oracle": bench.oracle_verdict({"t": "passed" if ok else "failed"}, {})}
-        r = bench.report([run("a", 1.0, True), run("b", 3.0, False)])["A / bugcheck"]
+        r = bench.report([run("a", 1.0, True), run("b", 3.0, False)])["A / bugprova"]
         # WHY 4.0 not 1.0: the failed bug's spend is real spend.
         self.assertEqual(r["cost_per_verified_fix"], 4.0)
         self.assertEqual(r["cached_input_tokens"]["median"], 40)
